@@ -61,7 +61,7 @@ export function Switch({ checked, onChange, label, description }: { checked: boo
   return (
     <div className="flex items-center justify-between gap-4 py-3">
       <div>
-        <label htmlFor={id} className="font-semibold">{label}</label>
+        <label htmlFor={id} className="block font-semibold leading-snug">{label}</label>
         {description && <p className="t-caption">{description}</p>}
       </div>
       <button
@@ -71,7 +71,7 @@ export function Switch({ checked, onChange, label, description }: { checked: boo
         onClick={() => onChange(!checked)}
         className={cn("relative h-8 w-14 shrink-0 rounded-full transition-colors", checked ? "bg-teal" : "bg-ink/15")}
       >
-        <span className={cn("absolute top-1 size-6 rounded-full bg-white shadow transition-transform", checked ? "translate-x-7" : "translate-x-1")} />
+        <span className={cn("absolute left-1 top-1 size-6 rounded-full bg-white shadow transition-transform", checked && "translate-x-6")} />
       </button>
     </div>
   );

@@ -21,8 +21,8 @@ export function RarityBadge({ rarity, className }: { rarity: RarityDTO; classNam
   const t = useT();
   const look = rarityTokens[rarity];
   return (
-    <span className={cn("t-badge inline-flex items-center gap-1 rounded-chip px-2.5 py-1", className)} style={{ background: look.soft, color: `color-mix(in srgb, ${look.color} 62%, #291d25)` }}>
-      <span className="size-1.5 rounded-full" style={{ background: look.color }} aria-hidden />
+    <span className={cn("inline-flex items-center gap-1.5 rounded-chip px-2.5 py-1 text-[13px] font-semibold leading-none", className)} style={{ background: look.soft, color: `color-mix(in srgb, ${look.color} 42%, #291d25)` }}>
+      <span className="size-2 rounded-full" style={{ background: look.color }} aria-hidden />
       {t(look.label)}
     </span>
   );

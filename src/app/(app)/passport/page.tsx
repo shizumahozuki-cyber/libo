@@ -38,7 +38,7 @@ export default function PassportPage() {
                   {c.stamps.map((s, i) => (
                     <li key={s.slug}>
                       <Link href={`/place/${s.slug}`} className="flex flex-col items-center text-center">
-                        <span className="flex size-22 flex-col items-center justify-center rounded-full border-[3px] outline-2 -outline-offset-[8px] outline-dashed" style={{ color: s.color, borderColor: s.color, outlineColor: s.color, background: `color-mix(in srgb, ${s.color} 9%, white)`, transform: `rotate(${((i * 37 + c.slug.length * 11) % 23) - 11}deg)` }}><CategoryIcon name={s.icon} className="size-7" /><span className="mt-0.5 text-xs font-bold">{day(s.day)}</span></span>
+                        <span className="flex size-22 flex-col items-center justify-center rounded-full border-[3px] outline-2 -outline-offset-[8px] outline-dashed" style={{ color: s.color, borderColor: s.color, outlineColor: s.color, background: `color-mix(in srgb, ${s.color} 9%, white)`, transform: `rotate(${((i * 37 + c.slug.length * 11) % 23) - 11}deg)` }}><CategoryIcon name={s.icon} className="size-7" /><span className="mt-0.5 text-xs font-bold" style={{ color: `color-mix(in srgb, ${s.color} 58%, #291d25)` }}>{day(s.day)}</span></span>
                         <span className="mt-2 text-sm font-semibold leading-tight">{s.name}</span>
                       </Link>
                     </li>

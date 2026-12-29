@@ -69,7 +69,7 @@ function Ticket({ e, onUse }: { e: EntitlementDTO; onUse: () => void }) {
     <div className="relative overflow-hidden rounded-card bg-yellow px-7 py-5 shadow-card">
       <span className={`${hole} -left-3.5`} aria-hidden /><span className={`${hole} -right-3.5`} aria-hidden />
       <p className="font-semibold">{e.reward.business?.name}</p>
-      <h3 className="font-display text-2xl font-semibold leading-tight">{e.reward.title}</h3>
+      <h2 className="font-display text-2xl font-semibold leading-tight">{e.reward.title}</h2>
       <div className="mt-3 flex items-center justify-between gap-3 border-t-2 border-dashed border-dark/25 pt-3.5">
         <span className="inline-flex items-center gap-1.5 text-[15px] font-medium"><Clock className="size-4.5" aria-hidden /> {e.expiresAt ? t("{time} left", { time: timeUntil(e.expiresAt, undefined, lang) }) : t("No end date")}</span>
         <Button size="sm" variant="dark" onClick={onUse}>{t("Use it")}</Button>

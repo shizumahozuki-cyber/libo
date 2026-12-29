@@ -12,6 +12,7 @@ import { ProgressBar, XPBar } from "@/components/ui/ProgressBar";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Cap } from "@/features/badges/Cap";
 import { KinArt } from "@/features/kins/art/KinArt";
+import { useSettled } from "@/hooks/useSettled";
 import { useLang, useSay, useT } from "@/i18n";
 import { api } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
@@ -29,6 +30,7 @@ export default function ProfilePage() {
   const badges = useQuery({ queryKey: ["badges"], queryFn: () => api<{ badges: BadgeRow[] }>("/api/badges") });
   const activity = useQuery({ queryKey: ["activity"], queryFn: () => api<{ items: { id: string; amount: number; reason: string; createdAt: string }[] }>("/api/activity") });
   const [badge, setBadge] = useState<BadgeRow | null>(null);
+  const settled = useSettled();
   if (me.isPending) return <div className="space-y-4 p-4 pt-10"><Skeleton className="h-40" /><Skeleton className="h-32" /></div>;
   if (me.isError || !me.data) return <ErrorState error={me.error} onRetry={() => me.refetch()} className="pt-20" />;
   const m = me.data;
@@ -84,12 +86,12 @@ export default function ProfilePage() {
         <Shortcut href="/leaderboard" className="bg-yellow-soft" icon={<Trophy className="size-6" aria-hidden />} title={t("Ranking")} />
       </div>
 
-      <section className="mt-8">
+      {settled && <section className="mt-8">
         <SectionHeader title={t("Badges")} subtitle={badges.data ? t("{n} of {max}", { n: badges.data.badges.filter((b) => b.earnedAt).length, max: badges.data.badges.length }) : undefined} />
         <div className="grid grid-cols-4 gap-x-2 gap-y-4">
           {caps.map((b) => <button type="button" key={b.slug} onClick={() => setBadge(b)} className="flex flex-col items-center text-center"><Cap icon={b.icon} tier={b.tier} earned={Boolean(b.earnedAt)} size={72} /><span className={cn("mt-1.5 text-[13px] font-semibold leading-tight", !b.earnedAt && "text-ink-soft")}>{say(b.name)}</span></button>)}
         </div>
-      </section>
+      </section>}
 
       <section className="mt-8">
         <SectionHeader title={t("Latest XP")} />

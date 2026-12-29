@@ -118,7 +118,7 @@ export default function SetUpPlace() {
   const back = () => (i > 0 ? setI(i - 1) : all.length ? router.push("/business/more") : router.push("/map"));
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (ready && !busy) next(); }} className="mx-auto flex min-h-dvh max-w-lg flex-col">
+    <main><form onSubmit={(e) => { e.preventDefault(); if (ready && !busy) next(); }} className="mx-auto flex min-h-dvh max-w-lg flex-col">
       <header className="flex items-center gap-3 px-4 pb-2 pt-4 pt-safe">
         <button type="button" onClick={back} aria-label={t("Back")} className="flex size-12 items-center justify-center rounded-2xl bg-white shadow-soft"><ArrowLeft className="size-5" aria-hidden /></button>
         <div className="flex flex-1 gap-1.5" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={i + 1} aria-label={t("Step {n} of {max}", { n: i + 1, max: STEPS.length })}>
@@ -195,7 +195,7 @@ export default function SetUpPlace() {
       <div className="sticky bottom-0 z-10 bg-cream/95 px-5 pb-5 pt-3 pb-safe backdrop-blur">
         <Button type="submit" size="lg" block disabled={!ready} loading={busy} className="mb-3">{step === "you" ? t("Put {place} on LIBO", { place: name.trim() }) : t("Next")}</Button>
       </div>
-    </form>
+    </form></main>
   );
 }
 

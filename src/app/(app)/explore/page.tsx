@@ -11,6 +11,7 @@ import { SeasonBanner } from "@/features/season/SeasonBanner";
 import { SectionHeader } from "@/components/ui/Card";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { CardSkeleton } from "@/components/ui/Skeleton";
+import { useSettled } from "@/hooks/useSettled";
 import { useSay, useT } from "@/i18n";
 
 /** The greeting is Filipino in both languages, the way people here say it anyway. */
@@ -24,6 +25,7 @@ export default function ExplorePage() {
   const [hello, setHello] = useState("Magandang araw");
   useEffect(() => setHello(greeting((new Date().getUTCHours() + 8) % 24)), []);
   const buddy = me.data?.activeKin;
+  const settled = useSettled();
   return (
     <div className="mx-auto max-w-2xl">
       <header className="px-4 pb-1 pt-6 pt-safe">
@@ -47,21 +49,21 @@ export default function ExplorePage() {
         <EmptyState title={t("LIBO is just arriving here")} body={t("We're adding places near you. Try another area on the map.")} />
       ) : (
         <div className="space-y-8 pb-6 pt-6">
-          {q.data.sections.slice(0, 2).map((s) => <Carousel key={s.key} s={s} />)}
-          {q.data.weekend.length > 0 && <section className="px-4"><SectionHeader title={t("Coming up")} subtitle={t("Music, markets and nights out")} /><div className="space-y-2.5">{q.data.weekend.slice(0, 4).map((e) => <EventRow key={e.id} e={e} />)}</div></section>}
-          {q.data.sections.slice(2).map((s) => <Carousel key={s.key} s={s} />)}
+          {q.data.sections.slice(0, settled ? 2 : 1).map((s) => <Carousel key={s.key} s={s} first={settled ? undefined : 2} />)}
+          {settled && q.data.weekend.length > 0 && <section className="px-4"><SectionHeader title={t("Coming up")} subtitle={t("Music, markets and nights out")} /><div className="space-y-2.5">{q.data.weekend.slice(0, 4).map((e) => <EventRow key={e.id} e={e} />)}</div></section>}
+          {settled && q.data.sections.slice(2).map((s) => <Carousel key={s.key} s={s} />)}
         </div>
       )}
     </div>
   );
 }
 
-function Carousel({ s }: { s: { key: string; title: string; subtitle: string; items: Parameters<typeof BusinessCard>[0]["b"][] } }) {
+function Carousel({ s, first }: { first?: number; s: { key: string; title: string; subtitle: string; items: Parameters<typeof BusinessCard>[0]["b"][] } }) {
   const say = useSay();
   return (
     <section>
       <div className="px-4"><SectionHeader title={say(s.title)} subtitle={say(s.subtitle)} /></div>
-      <div className="scrollbar-none flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-3">{s.items.map((b) => <BusinessCard key={b.id} b={b} />)}</div>
+      <div className="scrollbar-none flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-3">{s.items.slice(0, first).map((b) => <BusinessCard key={b.id} b={b} />)}</div>
     </section>
   );
 }

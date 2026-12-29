@@ -32,7 +32,7 @@ export default function LeaderboardPage() {
       </header>
       <div className="space-y-2">
         <Tabs value={scope} onChange={setScope} tabs={[{ value: "global", label: t("Everyone") }, { value: "city", label: t("My town") }, { value: "friends", label: t("Friends") }]} />
-        <Tabs value={period} onChange={setPeriod} tabs={[{ value: "weekly", label: t("7 days") }, { value: "monthly", label: t("30 days") }, { value: "all", label: t("Always") }]} />
+        <Tabs value={period} onChange={setPeriod} tabs={[{ value: "weekly", label: t("7 days") }, { value: "monthly", label: t("30 days") }, { value: "all", label: t("All time") }]} />
       </div>
       <div className="mt-4">
         {q.isPending ? <Skeleton className="h-80" /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.data!.entries.length === 0 ? (

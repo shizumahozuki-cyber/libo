@@ -388,6 +388,8 @@ async function main() {
   for (const [, u] of explorers) {
     const keep = await db.notification.findMany({ where: { userId: u.id }, orderBy: { createdAt: "desc" }, take: 6, select: { id: true } });
     await db.notification.deleteMany({ where: { userId: u.id, id: { notIn: keep.map((k) => k.id) } } });
+    // Replaying wrote them all just now; spread them over the last days like a real inbox.
+    for (const [i, k] of keep.entries()) await db.notification.update({ where: { id: k.id }, data: { createdAt: new Date(NOW.getTime() - [0.4, 3, 22, 49, 71, 120][i]! * 3_600_000) } });
   }
 
   await new Promise((r) => setTimeout(r, 1500)); // let fire-and-forget analytics flush
