@@ -1,0 +1,20 @@
+node_modules/
+.next/
+out/
+.env
+.env.local
+storage/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+
+# Android prototype
+prototype/dist/
+prototype/android/app/build/
+prototype/android/build/
+prototype/android/.gradle/
+prototype/android/local.properties
+prototype/android/app/src/main/assets/public/

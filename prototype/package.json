@@ -1,0 +1,7 @@
+{
+  "name": "libo-prototype",
+  "private": true,
+  "version": "0.1.0",
+  "description": "LIBO Android prototype: the LIBO screens with an on-device demo backend (dependencies resolve from the repo root).",
+  "type": "module"
+}

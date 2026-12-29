@@ -1,0 +1,52 @@
+import { useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { FlaskConical, RotateCcw, Store, User, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getWorld, resetWorld, save } from "./mock/state";
+
+/**
+ * Prototype-only helper: a small floating button to switch between the explorer and
+ * the business view (to play the whole redemption loop on one phone) and to reset the demo.
+ */
+export function PrototypeBadge() {
+  const [open, setOpen] = useState(false);
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const path = useLocation().pathname;
+  if (["/welcome", "/login", "/signup", "/onboarding", "/forgot-password"].includes(path)) return null;
+
+  const switchTo = (session: string, to: string) => {
+    getWorld().session = session;
+    save();
+    qc.clear();
+    setOpen(false);
+    nav(to, { replace: true });
+  };
+
+  return (
+    <div className="fixed bottom-28 left-2 z-[90] flex flex-col-reverse items-start gap-2">
+      <button onClick={() => setOpen(!open)} aria-label="Prototype menu" className="flex size-9 items-center justify-center rounded-full bg-purple/85 text-white shadow-lift">
+        {open ? <X className="size-5" /> : <FlaskConical className="size-5" />}
+      </button>
+      {open && (
+        <div className="w-56 rounded-2xl bg-white p-2 text-sm shadow-lift">
+          <p className="t-badge px-2 py-1 text-purple">Prototype</p>
+          <button onClick={() => switchTo("jade", "/map")} className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left font-semibold hover:bg-cream"><User className="size-4" /> Explorer view (Jade)</button>
+          <button onClick={() => switchTo("business", "/business/redeem")} className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left font-semibold hover:bg-cream"><Store className="size-4" /> Business view (Moonlight)</button>
+          <button
+            onClick={() => {
+              if (!confirm("Reset all prototype progress back to the demo start?")) return;
+              resetWorld();
+              qc.clear();
+              try { localStorage.removeItem("libo-cache-v1"); } catch {}
+              window.location.assign("/welcome");
+            }}
+            className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left font-semibold text-danger hover:bg-cream"
+          >
+            <RotateCcw className="size-4" /> Reset demo
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

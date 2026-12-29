@@ -1,0 +1,199 @@
+@import "tailwindcss";
+
+/*
+ * LIBO design tokens — the single source of truth for colour, type, radius,
+ * shadow and motion. Components use these tokens via Tailwind utilities
+ * (bg-orange, text-ink, rounded-card…) or var(--…). Never hard-code colours.
+ */
+@theme {
+  /* Brand */
+  --color-orange: #ff7a24;
+  --color-orange-deep: #e0600c;
+  --color-orange-soft: #ffe3cc;
+  --color-coral: #ff6b4a;
+  --color-cream: #fff7e8;
+  --color-cream-deep: #fbe9cc;
+  --color-dark: #291d25;
+  --color-teal: #43b7a5;
+  --color-teal-deep: #2f9483;
+  --color-teal-soft: #d8f2ed;
+  --color-yellow: #ffc857;
+  --color-yellow-soft: #fff0c7;
+  --color-purple: #8b6cff;
+  --color-purple-soft: #e9e3ff;
+  --color-white: #ffffff;
+
+  /* Semantic */
+  --color-ink: #291d25;
+  --color-ink-soft: #6e5d66;
+  --color-ink-faint: #a3949b;
+  --color-line: #efe3d1;
+  --color-surface: #ffffff;
+  --color-surface-2: #fff3e0;
+  --color-danger: #e5484d;
+  --color-danger-soft: #fde4e4;
+  --color-success: #2f9483;
+
+  /* Charts — validated categorical pair (dataviz validator: all checks pass on white) */
+  --color-chart-1: #e0600c;
+  --color-chart-2: #7a5af0;
+  --color-chart-grid: #efe3d1;
+
+  /* Rarity */
+  --color-rarity-common: #8c9a93;
+  --color-rarity-uncommon: #43b7a5;
+  --color-rarity-rare: #3d8bff;
+  --color-rarity-epic: #8b6cff;
+  --color-rarity-legendary: #ffb020;
+  --color-rarity-limited: #ff6b4a;
+
+  /* Typography */
+  --font-display: "Fredoka Variable", "Fredoka", ui-rounded, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+
+  /* Radii */
+  --radius-chip: 999px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-card: 24px;
+  --radius-sheet: 28px;
+
+  /* Shadows */
+  --shadow-soft: 0 8px 28px -12px rgb(41 29 37 / 0.22);
+  --shadow-card: 0 2px 0 rgb(41 29 37 / 0.06), 0 10px 30px -14px rgb(41 29 37 / 0.25);
+  --shadow-lift: 0 18px 40px -16px rgb(41 29 37 / 0.35);
+  --shadow-press: 0 4px 0 var(--color-orange-deep);
+  --shadow-press-dark: 0 4px 0 #120c10;
+  --shadow-press-teal: 0 4px 0 var(--color-teal-deep);
+
+  /* Motion */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-float: float 4s ease-in-out infinite;
+  --animate-pulse-ring: pulse-ring 2s var(--ease-out) infinite;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-pop-in: pop-in 0.45s var(--ease-spring) both;
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  @keyframes pulse-ring {
+    0% { transform: scale(0.8); opacity: 0.7; }
+    100% { transform: scale(2.2); opacity: 0; }
+  }
+  @keyframes shimmer {
+    from { background-position: -400px 0; }
+    to { background-position: 400px 0; }
+  }
+  @keyframes pop-in {
+    from { transform: scale(0.6); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+}
+
+/* Typography tokens */
+@utility t-display {
+  font-family: var(--font-display);
+  font-weight: 650;
+  font-size: clamp(2rem, 6vw, 2.75rem);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+@utility t-heading {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+@utility t-subheading {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
+@utility t-body {
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+@utility t-caption {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--color-ink-soft);
+}
+@utility t-button {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  letter-spacing: 0.01em;
+}
+@utility t-badge {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-cream);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-purple);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+  button { cursor: pointer; }
+  ::selection { background: var(--color-yellow); }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--color-cream-deep) 0%, #fff8ec 50%, var(--color-cream-deep) 100%);
+  background-size: 800px 100%;
+  animation: var(--animate-shimmer);
+}
+
+.scrollbar-none { scrollbar-width: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; }
+
+.pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
+.pt-safe { padding-top: max(env(safe-area-inset-top), 0px); }
+
+/* Leaflet container fallback: an intentional-looking base when tiles can't load (offline / blocked). */
+.libo-map {
+  background-color: #f6ecdb;
+  background-image: radial-gradient(circle at 1px 1px, rgb(41 29 37 / 0.09) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+.libo-map .leaflet-control-attribution {
+  font-size: 10px;
+  background: rgb(255 247 232 / 0.85);
+  border-radius: 8px 0 0 0;
+}
+.libo-map .leaflet-tile { filter: saturate(0.9) sepia(0.08); }
+.leaflet-div-icon.libo-marker { background: transparent; border: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Map marker animations (respect reduced motion via the global rule above). */
+.libo-rare-pulse { animation: pulse-ring 1.8s var(--ease-out) infinite; }
+.libo-user-pulse { position: absolute; inset: 0; border-radius: 999px; background: rgb(139 108 255 / 0.35); animation: pulse-ring 2s var(--ease-out) infinite; }
+/* Keep map attribution visible above the floating navigation bar. */
+.libo-map .leaflet-bottom { bottom: calc(96px + env(safe-area-inset-bottom)); }

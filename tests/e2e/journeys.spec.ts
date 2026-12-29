@@ -1,0 +1,105 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const MOONLIGHT = { latitude: 14.57101, longitude: 120.98665 };
+
+async function continueThroughCelebration(page: Page) {
+  for (let i = 0; i < 5; i++) {
+    const btn = page.getByRole("button", { name: /Continue|Keep exploring/ });
+    const label = await btn.innerText();
+    await btn.click();
+    if (/Keep exploring/.test(label)) return;
+    await page.waitForTimeout(400);
+  }
+}
+
+test("user registration → onboarding → map", async ({ page }) => {
+  const email = `e2e${Date.now()}@test.libo`;
+  await page.goto("/signup");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("explore2026");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/onboarding/, { timeout: 20_000 });
+  await page.getByLabel("Display name").fill("E2E Explorer");
+  await page.getByLabel("Username").fill(`e2e${Date.now().toString().slice(-8)}`);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Manila", exact: false }).first().click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: /Coffee/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(page).toHaveURL(/\/map/, { timeout: 20_000 });
+  await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
+});
+
+test.describe("core loop", () => {
+  test.use({ geolocation: MOONLIGHT, permissions: ["geolocation"] });
+
+  test("Discover → Visit → Check-in → XP → Kin progression (new explorer)", async ({ page }) => {
+    await page.goto("/signup");
+    await page.getByLabel("Email").fill(`loop${Date.now()}@test.libo`);
+    await page.getByLabel("Password").fill("explore2026");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await page.getByLabel("Username").fill(`loop${Date.now().toString().slice(-8)}`);
+    for (const step of ["Continue", "Skip for now"]) await page.getByRole("button", { name: step }).click();
+    await page.getByRole("button", { name: /Food/ }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: /Allow location/ }).click();
+    await expect(page).toHaveURL(/\/map/, { timeout: 20_000 });
+
+    await page.goto("/place/moonlight-cafe");
+    await expect(page.getByRole("heading", { name: "Moonlight Café" })).toBeVisible();
+    await page.getByRole("button", { name: "Check in", exact: true }).click();
+    await page.getByRole("button", { name: "Check in here" }).click();
+    await expect(page.getByRole("heading", { name: "Checked in!" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("First visit · Moonlight Café")).toBeVisible();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("New Kin found!")).toBeVisible();
+    await continueThroughCelebration(page);
+
+    await page.goto("/kins");
+    await expect(page.getByRole("heading", { name: "Bigbrew" })).toBeVisible();
+    await expect(page.getByText("1 of 9 found")).toBeVisible();
+  });
+
+  test("Max Kin → Reward → Redemption verified by business → Kin resets", async ({ page, browser }) => {
+    await page.request.post("/api/auth/demo", { data: { account: "explorer" } });
+    await page.goto("/place/moonlight-cafe");
+    await page.getByRole("button", { name: "Check in", exact: true }).click();
+    await page.getByRole("button", { name: "Check in here" }).click();
+    await expect(page.getByRole("heading", { name: "Checked in!" })).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("Max level!")).toBeVisible();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Your Kin evolved!" })).toBeVisible({ timeout: 5000 });
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("Free Moonlight Signature")).toBeVisible();
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+
+    await page.goto("/rewards");
+    await page.getByRole("article").or(page.locator("div")).getByRole("button", { name: "Redeem" }).first().click();
+    await page.getByRole("button", { name: /show code/ }).click();
+    const code = (await page.locator("p.font-display.text-4xl").innerText()).trim();
+    expect(code).toMatch(/^[A-Z0-9]{6}$/);
+
+    const staffCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const staff = await staffCtx.newPage();
+    await staff.request.post("/api/auth/demo", { data: { account: "business" } });
+    await staff.goto("/business/redeem");
+    await staff.getByLabel("Redemption code").fill(code);
+    await staff.getByRole("button", { name: "Verify code" }).click();
+    await expect(staff.getByText("Valid — hand it over!")).toBeVisible();
+    await expect(staff.getByText(/journey #1 complete/)).toBeVisible();
+
+    // Reuse is rejected.
+    await staff.getByRole("button", { name: "Next explorer" }).click();
+    await staff.getByLabel("Redemption code").fill(code);
+    await staff.getByRole("button", { name: "Verify code" }).click();
+    await expect(staff.locator("p[role=alert]")).toContainText(/already redeemed/i);
+    await staffCtx.close();
+
+    await expect(page.getByText("Redeemed — enjoy!")).toBeVisible({ timeout: 10_000 });
+    await page.goto("/place/moonlight-cafe");
+    await expect(page.getByText(/Level 1 \/ 10/)).toBeVisible();
+    await expect(page.getByText(/Journey #2/)).toBeVisible();
+  });
+});

@@ -1,0 +1,197 @@
+/**
+ * Prototype state, persisted in localStorage on the device.
+ * Static world content comes from the captured snapshot + the seed content definitions;
+ * per-explorer progress lives here and is changed only by the demo backend.
+ */
+import snapshotJson from "../data/snapshot.json";
+import { KINS, QUESTS, REWARDS } from "../../../prisma/seed-data/content";
+import type { BusinessDetailDTO, BusinessSummaryDTO, KinSpeciesDTO, MeDTO, RewardDTO } from "@/types/dto";
+
+// ─── Snapshot (typed view) ────────────────────────────────────────────────
+export interface QuestSnap { id: string; slug: string; title: string; description: string; type: string; business: { id: string; name: string; slug: string } | null; endsAt: string | null; periodKey: string; status: string; ratio: number; requirements: { label: string; current: number; target: number }[]; reward: { xp: number; label: string | null; rewardTitle: string | null; kinName: string | null } }
+interface EntSnap { id: string; status: string; cycle: number; unlockedAt: string; expiresAt: string | null; redeemedAt: string | null; reward: RewardDTO }
+export const snap = snapshotJson as unknown as {
+  meta: unknown;
+  me: MeDTO;
+  explore: { sections: { key: string; title: string; subtitle: string; items: BusinessSummaryDTO[] }[]; weekend: BusinessDetailDTO["events"] };
+  nearbyAll: BusinessSummaryDTO[];
+  businesses: Record<string, BusinessDetailDTO>;
+  kins: { entries: { species: KinSpeciesDTO; owned: { id: string; level: number; xp: number; stage: number; cycle: number; status: string; visits: number; obtainedAt: string } | null }[] };
+  kinDetails: Record<string, { evolutionRecord: { cycle: number; completedAt: string; visits: number }[] }>;
+  quests: { quests: QuestSnap[] };
+  rewards: { available: EntSnap[]; history: EntSnap[] };
+  passport: { cities: { slug: string; name: string; visited: number; total: number; available: number; neighborhoods: { slug: string; name: string; visited: number; total: number }[] }[] };
+  badges: { badges: { slug: string; earnedAt: string | null }[] };
+  activity: { items: { id: string; amount: number; reason: string; source: string; createdAt: string }[] };
+  notifications: { items: Notif[] };
+  leaderboards: Record<string, { entries: { userId: string; isMe: boolean; score: number; displayName: string; username: string; level: number; avatarUrl: string | null; rank: number }[]; me: unknown }>;
+  myBusinesses: { businesses: { id: string; slug: string; name: string; status: string; publishedAt: string | null }[] };
+  manage: Record<string, unknown> & { id: string; rewards: unknown[]; quests: unknown[]; events: unknown[]; media: unknown[]; kinSpecies: { name: string }[] };
+  analytics: Record<string, unknown>;
+  bizRedemptions: { items: { id: string; reward: string; explorer: string; at: string }[] };
+  admin: { overview: unknown; config: unknown; reports: { items: unknown[] }; businesses: Record<string, { items: unknown[] }> };
+};
+
+// ─── Content lookups ──────────────────────────────────────────────────────
+export const MOONLIGHT_SLUG = "moonlight-cafe";
+export const bizBySlug = (slug: string) => snap.businesses[slug];
+export const bizById = (id: string) => Object.values(snap.businesses).find((b) => b.id === id);
+export const speciesDTO = (slug: string) => snap.kins.entries.find((e) => e.species.slug === slug)!.species;
+export const kinDefForBusiness = (bizSlug: string) => KINS.find((k) => k.business === bizSlug) ?? null;
+export const kinDef = (slug: string) => KINS.find((k) => k.key === slug)!;
+
+/** Reward definitions joined with the RewardDTO the UI shows. */
+export const rewardDefs = REWARDS.map((def) => {
+  const dto = bizBySlug(def.business)?.rewards.find((r) => r.title === def.title) ?? null;
+  return { def, dto };
+}).filter((r): r is { def: (typeof REWARDS)[number]; dto: RewardDTO } => Boolean(r.dto));
+
+/** Quests that exist in the snapshot (i.e. are active), with their rules from the seed content. */
+export const questDefs = snap.quests.quests.flatMap((q) => {
+  const def = QUESTS.find((d) => d.slug === q.slug);
+  if (!def) return [];
+  const requirements = def.requirements.map((r) => (r.type === "visit_business" ? { ...r, businessId: bizBySlug(r.businessId)?.id ?? r.businessId } : r));
+  return [{ snap: q, def: { ...def, requirements } }];
+});
+
+// ─── Per-explorer state ───────────────────────────────────────────────────
+export interface Notif { id: string; type: string; title: string; body: string; href: string | null; readAt: string | null; createdAt: string }
+export interface KinState { id: string; slug: string; level: number; xp: number; stage: number; cycle: number; status: "ACTIVE" | "MAXED" | "RESET"; visits: number; obtainedAt: string }
+export interface Visit { id: string; businessId: string; at: number; xp: number; kinXp: number; flags: string[] }
+export interface Ent { id: string; rewardId: string; status: "UNLOCKED" | "REDEEMED" | "EXPIRED"; cycle: number; unlockedAt: string; expiresAt: string | null; redeemedAt: string | null }
+export interface Red { id: string; entId: string; code: string; status: "PENDING" | "REDEEMED" | "CANCELLED"; expiresAt: number; verifiedAt?: string }
+export interface Explorer {
+  id: string;
+  email: string;
+  password: string;
+  isDemo: boolean;
+  profile: { username: string; displayName: string; avatarUrl: string | null; bio: string | null; citySlug: string | null; interests: string[]; onboarded: boolean; privacy: MeDTO["profile"]["privacy"] };
+  totalXp: number;
+  streak: { current: number; longest: number; lastDate: string | null };
+  kins: Record<string, KinState>;
+  activeKinSlug: string | null;
+  visits: Visit[];
+  ledger: { id: string; amount: number; reason: string; source: string; at: string }[];
+  quests: Record<string, { progress: Record<string, { count: number; seen?: string[] }>; status: "IN_PROGRESS" | "COMPLETED" | "CLAIMED" }>;
+  ents: Ent[];
+  reds: Red[];
+  notifications: Notif[];
+  badges: Record<string, string>;
+  saved: string[];
+  cycles: Record<string, { cycle: number; completedAt: string; visits: number }[]>;
+  rsvps: string[];
+}
+
+export interface World {
+  version: number;
+  session: string | null; // explorer id | "business" | "admin"
+  explorers: Record<string, Explorer>;
+  bizRedemptions: { id: string; reward: string; explorer: string; at: string }[];
+  manage: typeof snap.manage;
+}
+
+const KEY = "libo-prototype-world";
+const VERSION = 1;
+export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+const DAY = 86_400_000;
+const manilaDate = (t: number) => new Date(t + 8 * 3_600_000).toISOString().slice(0, 10);
+
+function jadeFromSnapshot(): Explorer {
+  const me = snap.me;
+  const visits: Visit[] = [];
+  for (const b of Object.values(snap.businesses)) {
+    const n = b.me?.visits ?? 0;
+    const last = b.me?.lastCheckInAt ? new Date(b.me.lastCheckInAt).getTime() : null;
+    for (let i = 0; i < n && last; i++) visits.push({ id: uid(), businessId: b.id, at: last - i * 3 * DAY, xp: 50, kinXp: 120, flags: b.isHiddenGem ? ["hidden_gem"] : [] });
+  }
+  visits.sort((a, b) => a.at - b.at);
+  const kins: Record<string, KinState> = {};
+  for (const e of snap.kins.entries) if (e.owned) kins[e.species.slug] = { ...e.owned, slug: e.species.slug, status: e.owned.status as KinState["status"] };
+  const quests: Explorer["quests"] = {};
+  for (const q of snap.quests.quests) quests[`${q.id}:${q.periodKey}`] = { status: q.status as "IN_PROGRESS", progress: Object.fromEntries(q.requirements.map((r, i) => [String(i), { count: r.current }])) };
+  const ents = [...snap.rewards.available, ...snap.rewards.history].map((e) => ({ id: e.id, rewardId: e.reward.id, status: e.status as Ent["status"], cycle: e.cycle, unlockedAt: e.unlockedAt, expiresAt: e.expiresAt, redeemedAt: e.redeemedAt }));
+  const cycles: Explorer["cycles"] = {};
+  for (const [slug, d] of Object.entries(snap.kinDetails)) if (d.evolutionRecord.length) cycles[slug] = d.evolutionRecord;
+  const lastVisit = visits.at(-1)?.at ?? null;
+  return {
+    id: "jade",
+    email: "jade@demo.libo.app",
+    password: "explore2026",
+    isDemo: true,
+    profile: { username: me.profile.username, displayName: me.profile.displayName, avatarUrl: null, bio: me.profile.bio, citySlug: me.profile.city?.slug ?? null, interests: me.profile.interests, onboarded: true, privacy: me.profile.privacy },
+    totalXp: me.level.totalXp,
+    streak: { current: me.streak.current, longest: me.streak.longest, lastDate: lastVisit ? manilaDate(lastVisit) : null },
+    kins,
+    activeKinSlug: snap.kins.entries.find((e) => e.owned?.id === me.activeKin?.id)?.species.slug ?? null,
+    visits,
+    ledger: snap.activity.items.map((a) => ({ id: a.id, amount: a.amount, reason: a.reason, source: a.source, at: a.createdAt })),
+    quests,
+    ents,
+    reds: [],
+    notifications: snap.notifications.items,
+    badges: Object.fromEntries(snap.badges.badges.filter((b) => b.earnedAt).map((b) => [b.slug, b.earnedAt!])),
+    saved: [],
+    cycles,
+    rsvps: [],
+  };
+}
+
+export function newExplorer(email: string, password: string): Explorer {
+  const local = email.split("@")[0]!.replace(/[^a-z0-9_]/gi, "").toLowerCase().slice(0, 16) || "explorer";
+  return {
+    id: uid(),
+    email,
+    password,
+    isDemo: false,
+    profile: { username: local, displayName: local, avatarUrl: null, bio: null, citySlug: null, interests: [], onboarded: false, privacy: { visibility: "PUBLIC", shareActivity: true, allowFriendRequests: true, personalizedRecs: true, locationEnabled: false, notificationsEnabled: true } },
+    totalXp: 0,
+    streak: { current: 0, longest: 0, lastDate: null },
+    kins: {},
+    activeKinSlug: null,
+    visits: [],
+    ledger: [],
+    quests: {},
+    ents: [],
+    reds: [],
+    notifications: [{ id: uid(), type: "LEVEL_UP", title: "Welcome to LIBO!", body: "Check in at a place with a Kin to start your collection.", href: "/map", readAt: null, createdAt: new Date().toISOString() }],
+    badges: {},
+    saved: [],
+    cycles: {},
+    rsvps: [],
+  };
+}
+
+function fresh(): World {
+  const jade = jadeFromSnapshot();
+  return { version: VERSION, session: null, explorers: { [jade.id]: jade }, bizRedemptions: snap.bizRedemptions.items, manage: structuredClone(snap.manage) };
+}
+
+let world: World | null = null;
+export function getWorld(): World {
+  if (world) return world;
+  try {
+    const raw = localStorage.getItem(KEY);
+    const parsed = raw ? (JSON.parse(raw) as World) : null;
+    world = parsed?.version === VERSION ? parsed : fresh();
+  } catch {
+    world = fresh();
+  }
+  return world;
+}
+export function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(world));
+  } catch {
+    /* storage full or unavailable — state stays in memory */
+  }
+}
+export function resetWorld() {
+  world = fresh();
+  save();
+}
+export const currentExplorer = (): Explorer | null => {
+  const w = getWorld();
+  return w.session && w.explorers[w.session] ? w.explorers[w.session]! : null;
+};
+export { kinDef as kinDefinition };

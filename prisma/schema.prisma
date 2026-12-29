@@ -1,0 +1,986 @@
+// LIBO — database schema
+// Ledgers (XPTransaction, RewardLedgerEntry, AuditLog) are append-only.
+// Cached projections (User.totalXp, UserKin.xp) are updated in the same transaction as the ledger.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum Role {
+  USER
+  BUSINESS_OWNER
+  BUSINESS_STAFF
+  MODERATOR
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum BusinessStatus {
+  DRAFT
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum StaffRole {
+  OWNER
+  MANAGER
+  STAFF
+}
+
+enum MediaKind {
+  COVER
+  LOGO
+  GALLERY
+  INTERIOR
+  EXTERIOR
+  MENU
+  VIDEO
+  PANORAMA
+}
+
+enum Rarity {
+  COMMON
+  UNCOMMON
+  RARE
+  EPIC
+  LEGENDARY
+  LIMITED
+}
+
+enum UserKinStatus {
+  ACTIVE
+  MAXED
+  RESET
+}
+
+enum CheckInMethod {
+  GPS
+  QR
+  GPS_QR
+}
+
+enum CheckInStatus {
+  VERIFIED
+  REJECTED
+  FLAGGED
+}
+
+enum XPSource {
+  CHECKIN_FIRST_VISIT
+  CHECKIN_RETURN_VISIT
+  NEW_CATEGORY
+  STREAK_BONUS
+  DAILY_EXPLORATION
+  KIN_ABILITY
+  QUEST
+  EVENT
+  CAMPAIGN
+  BADGE
+  ADMIN_ADJUSTMENT
+}
+
+enum QuestType {
+  DAILY
+  WEEKLY
+  MONTHLY
+  SPECIAL
+  EVENT
+  BUSINESS
+  CITY
+}
+
+enum QuestProgressStatus {
+  IN_PROGRESS
+  COMPLETED
+  CLAIMED
+}
+
+enum UserRewardStatus {
+  UNLOCKED
+  REDEEMED
+  EXPIRED
+  CANCELLED
+}
+
+enum RedemptionStatus {
+  PENDING
+  REDEEMED
+  EXPIRED
+  CANCELLED
+}
+
+enum RewardLedgerAction {
+  UNLOCKED
+  REDEMPTION_STARTED
+  REDEEMED
+  EXPIRED
+  CANCELLED
+}
+
+enum AuthTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum ReportReason {
+  FAKE_BUSINESS
+  INAPPROPRIATE_CONTENT
+  INCORRECT_INFORMATION
+  ABUSE
+  SPAM
+  FRAUDULENT_REWARD
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  IN_REVIEW
+  ACTIONED
+  DISMISSED
+}
+
+enum ReportTarget {
+  BUSINESS
+  USER
+  REVIEW
+  REWARD
+  EVENT
+}
+
+enum ProfileVisibility {
+  PUBLIC
+  FOLLOWERS
+  PRIVATE
+}
+
+enum NotificationType {
+  KIN_LEVEL_UP
+  KIN_EVOLVED
+  KIN_COLLECTED
+  REWARD_UNLOCKED
+  REWARD_EXPIRING
+  REWARD_REDEEMED
+  QUEST_PROGRESS
+  QUEST_COMPLETED
+  BADGE_EARNED
+  LEVEL_UP
+  NEW_NEARBY_BUSINESS
+  EVENT_STARTING
+  FRIEND_ACTIVITY
+  STREAK_REMINDER
+  BUSINESS_STATUS
+}
+
+// ───────────────────────────── Identity ─────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String?
+  emailVerified DateTime?
+  role          Role      @default(USER)
+  isDemo        Boolean   @default(false)
+  // Cached projection of the XP ledger. Source of truth: XPTransaction.
+  totalXp       Int       @default(0)
+  level         Int       @default(1)
+  activeKinId   String?   @unique
+  suspendedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  profile         Profile?
+  sessions        Session[]
+  authTokens      AuthToken[]
+  oauthAccounts   OAuthAccount[]
+  activeKin       UserKin?            @relation("ActiveKin", fields: [activeKinId], references: [id], onDelete: SetNull)
+  kins            UserKin[]           @relation("OwnedKins")
+  checkIns        CheckIn[]
+  xpTransactions  XPTransaction[]
+  questProgress   QuestProgress[]
+  userRewards     UserReward[]
+  redemptions     RewardRedemption[]  @relation("RedemptionUser")
+  verifiedRedemptions RewardRedemption[] @relation("RedemptionVerifier")
+  rewardLedger    RewardLedgerEntry[]
+  badges          UserBadge[]
+  streak          Streak?
+  staffOf         BusinessStaff[]
+  ownedBusinesses Business[]          @relation("BusinessOwner")
+  reviews         Review[]
+  following       Follow[]            @relation("Follower")
+  followers       Follow[]            @relation("Following")
+  notifications   Notification[]
+  collections     Collection[]
+  eventParticipations EventParticipation[]
+  reports         Report[]            @relation("Reporter")
+  auditLogs       AuditLog[]
+  kinCycles       KinCycleRecord[]
+
+  @@index([totalXp])
+}
+
+model Profile {
+  id                   String            @id @default(cuid())
+  userId               String            @unique
+  username             String            @unique
+  displayName          String
+  avatarUrl            String?
+  bio                  String?
+  cityId               String?
+  interests            String[]
+  onboardedAt          DateTime?
+  // Privacy
+  visibility           ProfileVisibility @default(PUBLIC)
+  shareActivity        Boolean           @default(true)
+  allowFriendRequests  Boolean           @default(true)
+  personalizedRecs     Boolean           @default(true)
+  locationEnabled      Boolean           @default(false)
+  notificationsEnabled Boolean           @default(true)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  city City? @relation(fields: [cityId], references: [id])
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  userId     String
+  tokenHash  String   @unique
+  userAgent  String?
+  ip         String?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuthToken {
+  id        String        @id @default(cuid())
+  userId    String
+  type      AuthTokenType
+  tokenHash String        @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+model OAuthAccount {
+  id                String   @id @default(cuid())
+  userId            String
+  provider          String
+  providerAccountId String
+  createdAt         DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+// Development-only mailbox (EMAIL_DRIVER=dev). Never used in production.
+model DevMail {
+  id        String   @id @default(cuid())
+  to        String
+  subject   String
+  text      String
+  createdAt DateTime @default(now())
+}
+
+// ───────────────────────────── Geography ─────────────────────────────
+
+model City {
+  id            String         @id @default(cuid())
+  slug          String         @unique
+  name          String
+  country       String         @default("PH")
+  lat           Float
+  lng           Float
+  // Number of places for a "complete" passport. Null = count of verified businesses.
+  passportGoal  Int?
+  createdAt     DateTime       @default(now())
+
+  neighborhoods Neighborhood[]
+  businesses    Business[]
+  profiles      Profile[]
+  quests        Quest[]
+}
+
+model Neighborhood {
+  id         String     @id @default(cuid())
+  cityId     String
+  slug       String
+  name       String
+  lat        Float
+  lng        Float
+
+  city       City       @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  businesses Business[]
+
+  @@unique([cityId, slug])
+}
+
+model Category {
+  id         String     @id @default(cuid())
+  slug       String     @unique
+  name       String
+  icon       String
+  color      String
+  sortOrder  Int        @default(0)
+
+  businesses Business[]
+  kinSpecies KinSpecies[]
+}
+
+// ───────────────────────────── Businesses ─────────────────────────────
+
+model Business {
+  id             String         @id @default(cuid())
+  slug           String         @unique
+  name           String
+  legalName      String?
+  tagline        String?
+  description    String
+  status         BusinessStatus @default(PENDING)
+  statusReason   String?
+  ownerId        String
+  categoryId     String
+  cityId         String
+  neighborhoodId String?
+  phone          String?
+  email          String?
+  website        String?
+  socialLinks    Json           @default("{}")
+  cuisine        String[]
+  tags           String[]
+  priceLevel     Int            @default(2)
+  // HMAC secret for rotating in-store check-in codes. Never sent to consumers.
+  checkinSecret  String
+  proofDocUrl    String?
+  isDemo         Boolean        @default(false)
+  verifiedAt     DateTime?
+  publishedAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  owner        User               @relation("BusinessOwner", fields: [ownerId], references: [id])
+  category     Category           @relation(fields: [categoryId], references: [id])
+  city         City               @relation(fields: [cityId], references: [id])
+  neighborhood Neighborhood?      @relation(fields: [neighborhoodId], references: [id])
+  locations    BusinessLocation[]
+  staff        BusinessStaff[]
+  media        BusinessMedia[]
+  hours        BusinessHours[]
+  menuItems    MenuItem[]
+  kinSpecies   KinSpecies[]
+  rewards      Reward[]
+  quests       Quest[]
+  events       Event[]
+  reviews      Review[]
+  checkIns     CheckIn[]
+  campaigns    Campaign[]
+  collectionItems CollectionItem[]
+  redemptions  RewardRedemption[]
+
+  @@index([status, cityId])
+  @@index([categoryId])
+}
+
+model BusinessLocation {
+  id         String   @id @default(cuid())
+  businessId String
+  label      String   @default("Main")
+  address    String
+  lat        Float
+  lng        Float
+  // Geofence radius in metres for GPS check-ins.
+  radiusM    Int      @default(80)
+  isPrimary  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  checkIns CheckIn[]
+
+  @@index([lat, lng])
+}
+
+model BusinessStaff {
+  id         String    @id @default(cuid())
+  businessId String
+  userId     String
+  role       StaffRole @default(STAFF)
+  createdAt  DateTime  @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, userId])
+}
+
+model BusinessMedia {
+  id           String    @id @default(cuid())
+  businessId   String
+  kind         MediaKind
+  url          String
+  thumbnailUrl String?
+  width        Int?
+  height       Int?
+  alt          String
+  sortOrder    Int       @default(0)
+  createdAt    DateTime  @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, kind])
+}
+
+model BusinessHours {
+  id         String  @id @default(cuid())
+  businessId String
+  // 0 = Sunday … 6 = Saturday
+  dayOfWeek  Int
+  // Minutes from midnight, local time (Asia/Manila by default). closeMin may exceed 1440 for past-midnight.
+  openMin    Int
+  closeMin   Int
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, dayOfWeek])
+}
+
+model MenuItem {
+  id          String  @id @default(cuid())
+  businessId  String
+  name        String
+  description String?
+  priceCents  Int?
+  section     String  @default("Menu")
+  isSignature Boolean @default(false)
+  sortOrder   Int     @default(0)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  businessId String
+  userId     String
+  rating     Int
+  body       String
+  hidden     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, userId])
+}
+
+// ───────────────────────────── Kins ─────────────────────────────
+
+model KinSpecies {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  title       String
+  rarity      Rarity   @default(COMMON)
+  categoryId  String?
+  businessId  String?
+  personality String
+  lore        String
+  // Ability config, validated by lib/game/kin-abilities schema.
+  ability     Json
+  maxLevel    Int      @default(10)
+  palette     Json     @default("{}")
+  templateKey String?
+  isActive    Boolean  @default(true)
+  // Limited Kins can only be obtained inside this window.
+  availableFrom DateTime?
+  availableTo   DateTime?
+  createdAt   DateTime @default(now())
+
+  category   Category?        @relation(fields: [categoryId], references: [id])
+  business   Business?        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  evolutions KinEvolution[]
+  userKins   UserKin[]
+  rewards    Reward[]
+  events     Event[]
+}
+
+model KinEvolution {
+  id         String @id @default(cuid())
+  speciesId  String
+  stage      Int
+  name       String
+  minLevel   Int
+  artworkKey String
+  description String
+
+  species KinSpecies @relation(fields: [speciesId], references: [id], onDelete: Cascade)
+
+  @@unique([speciesId, stage])
+}
+
+model UserKin {
+  id            String        @id @default(cuid())
+  userId        String
+  speciesId     String
+  level         Int           @default(1)
+  xp            Int           @default(0)
+  stage         Int           @default(1)
+  // Number of completed journeys (max level → reward → reset).
+  cycle         Int           @default(0)
+  status        UserKinStatus @default(ACTIVE)
+  visits        Int           @default(0)
+  nickname      String?
+  obtainedAt    DateTime      @default(now())
+  lastInteractAt DateTime?
+  maxedAt       DateTime?
+
+  user      User             @relation("OwnedKins", fields: [userId], references: [id], onDelete: Cascade)
+  activeFor User?            @relation("ActiveKin")
+  species   KinSpecies       @relation(fields: [speciesId], references: [id])
+  cycles    KinCycleRecord[]
+  checkIns  CheckIn[]
+
+  @@unique([userId, speciesId])
+}
+
+// "Evolution Record": one row per completed Kin journey. Preserved across resets.
+model KinCycleRecord {
+  id           String   @id @default(cuid())
+  userKinId    String
+  userId       String
+  cycle        Int
+  completedAt  DateTime @default(now())
+  redemptionId String?  @unique
+  visits       Int
+
+  userKin    UserKin           @relation(fields: [userKinId], references: [id], onDelete: Cascade)
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  redemption RewardRedemption? @relation(fields: [redemptionId], references: [id])
+}
+
+// ───────────────────────────── Check-ins & XP ─────────────────────────────
+
+model CheckIn {
+  id           String        @id @default(cuid())
+  userId       String
+  businessId   String
+  locationId   String?
+  userKinId    String?
+  lat          Float?
+  lng          Float?
+  accuracyM    Float?
+  distanceM    Float?
+  method       CheckInMethod
+  status       CheckInStatus
+  // Anti-cheat signals, e.g. ["cooldown", "impossible_travel"].
+  flags        String[]
+  rejectReason String?
+  xpEarned     Int           @default(0)
+  kinXpEarned  Int           @default(0)
+  clientCapturedAt DateTime?
+  // Idempotency key from the client's offline queue so retries never double-award.
+  clientRequestId  String?
+  createdAt    DateTime      @default(now())
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  location BusinessLocation? @relation(fields: [locationId], references: [id])
+  userKin  UserKin?          @relation(fields: [userKinId], references: [id])
+  xpTransactions XPTransaction[]
+
+  @@index([userId, createdAt])
+  @@index([businessId, createdAt])
+  @@index([userId, businessId, status])
+  @@unique([userId, clientRequestId])
+}
+
+model XPTransaction {
+  id         String   @id @default(cuid())
+  userId     String
+  amount     Int
+  source     XPSource
+  reason     String
+  businessId String?
+  checkInId  String?
+  questId    String?
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checkIn CheckIn? @relation(fields: [checkInId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// Admin-editable game configuration. key = "xp" | "levels" | "kin" | "checkin" | "streak".
+model GameConfig {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}
+
+model Streak {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  current       Int       @default(0)
+  longest       Int       @default(0)
+  // Local (Asia/Manila) date of last qualifying visit, "YYYY-MM-DD".
+  lastDate      String?
+  updatedAt     DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ───────────────────────────── Badges ─────────────────────────────
+
+model Badge {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  description String
+  icon        String
+  tier        Int     @default(1)
+  // Criteria evaluated by lib/game/badges.ts
+  criteria    Json
+  xpReward    Int     @default(0)
+
+  userBadges UserBadge[]
+}
+
+model UserBadge {
+  id       String   @id @default(cuid())
+  userId   String
+  badgeId  String
+  earnedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeId])
+}
+
+// ───────────────────────────── Quests ─────────────────────────────
+
+model Quest {
+  id           String    @id @default(cuid())
+  slug         String    @unique
+  title        String
+  description  String
+  type         QuestType
+  // Array of requirement objects, validated by lib/game/quests.ts
+  requirements Json
+  // { xp?: number, rewardId?: string, kinSpeciesId?: string, badgeSlug?: string }
+  reward       Json
+  businessId   String?
+  cityId       String?
+  startsAt     DateTime?
+  endsAt       DateTime?
+  isActive     Boolean   @default(true)
+  sortOrder    Int       @default(0)
+  createdAt    DateTime  @default(now())
+
+  business Business?       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  city     City?           @relation(fields: [cityId], references: [id])
+  progress QuestProgress[]
+  events   Event[]
+}
+
+model QuestProgress {
+  id          String              @id @default(cuid())
+  userId      String
+  questId     String
+  // "all" for non-recurring quests; "2026-11-28" daily, "2026-W48" weekly, "2026-11" monthly.
+  periodKey   String
+  // Per-requirement progress { [index]: { count, seen: string[] } }
+  progress    Json                @default("{}")
+  status      QuestProgressStatus @default(IN_PROGRESS)
+  completedAt DateTime?
+  claimedAt   DateTime?
+  updatedAt   DateTime            @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quest Quest @relation(fields: [questId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questId, periodKey])
+}
+
+// ───────────────────────────── Rewards ─────────────────────────────
+
+model Reward {
+  id              String    @id @default(cuid())
+  businessId      String?
+  campaignId      String?
+  kinSpeciesId    String?
+  title           String
+  description     String
+  imageUrl        String?
+  // Requirement object, validated by lib/game/eligibility.ts
+  requirement     Json
+  terms           String
+  // Total units available. Null = unlimited.
+  inventory       Int?
+  redeemedCount   Int       @default(0)
+  // Max redemptions per user (per Kin cycle for kin_level rewards).
+  perUserLimit    Int       @default(1)
+  // Days an unlocked reward stays redeemable. Null = until reward expiry.
+  validityDays    Int?      @default(30)
+  // Kin-max rewards reset the Kin to level 1 when redeemed.
+  resetsKin       Boolean   @default(false)
+  startsAt        DateTime?
+  expiresAt       DateTime?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+
+  business    Business?           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  campaign    Campaign?           @relation(fields: [campaignId], references: [id])
+  kinSpecies  KinSpecies?         @relation(fields: [kinSpeciesId], references: [id])
+  userRewards UserReward[]
+  redemptions RewardRedemption[]
+  ledger      RewardLedgerEntry[]
+  events      Event[]
+}
+
+model UserReward {
+  id         String           @id @default(cuid())
+  userId     String
+  rewardId   String
+  status     UserRewardStatus @default(UNLOCKED)
+  // Kin cycle the reward was unlocked in (kin_level rewards), else 0.
+  cycle      Int              @default(0)
+  unlockedAt DateTime         @default(now())
+  expiresAt  DateTime?
+  redeemedAt DateTime?
+
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reward      Reward             @relation(fields: [rewardId], references: [id], onDelete: Cascade)
+  redemptions RewardRedemption[]
+
+  @@unique([userId, rewardId, cycle])
+  @@index([userId, status])
+}
+
+model RewardRedemption {
+  id           String           @id @default(cuid())
+  userRewardId String
+  userId       String
+  rewardId     String
+  businessId   String?
+  // SHA-256 of the QR token. The raw token is shown once to the user and never stored.
+  tokenHash    String           @unique
+  // Short human-enterable code, unique among PENDING redemptions.
+  code         String
+  status       RedemptionStatus @default(PENDING)
+  expiresAt    DateTime
+  verifiedById String?
+  verifiedAt   DateTime?
+  verifyMethod String?
+  createdAt    DateTime         @default(now())
+
+  userReward UserReward      @relation(fields: [userRewardId], references: [id], onDelete: Cascade)
+  user       User            @relation("RedemptionUser", fields: [userId], references: [id], onDelete: Cascade)
+  verifiedBy User?           @relation("RedemptionVerifier", fields: [verifiedById], references: [id])
+  reward     Reward          @relation(fields: [rewardId], references: [id], onDelete: Cascade)
+  business   Business?       @relation(fields: [businessId], references: [id])
+  kinCycle   KinCycleRecord?
+
+  @@index([code, status])
+  @@index([businessId, createdAt])
+}
+
+model RewardLedgerEntry {
+  id           String             @id @default(cuid())
+  userId       String
+  rewardId     String
+  userRewardId String?
+  redemptionId String?
+  action       RewardLedgerAction
+  actorId      String?
+  metadata     Json               @default("{}")
+  createdAt    DateTime           @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reward Reward @relation(fields: [rewardId], references: [id], onDelete: Cascade)
+
+  @@index([rewardId, createdAt])
+  @@index([userId, createdAt])
+}
+
+// ───────────────────────────── Events & campaigns ─────────────────────────────
+
+model Event {
+  id           String    @id @default(cuid())
+  businessId   String?
+  name         String
+  description  String
+  startsAt     DateTime
+  endsAt       DateTime
+  address      String
+  lat          Float
+  lng          Float
+  imageUrl     String?
+  capacity     Int?
+  rewardId     String?
+  kinSpeciesId String?
+  questId      String?
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+
+  business       Business?            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  reward         Reward?              @relation(fields: [rewardId], references: [id])
+  kinSpecies     KinSpecies?          @relation(fields: [kinSpeciesId], references: [id])
+  quest          Quest?               @relation(fields: [questId], references: [id])
+  participations EventParticipation[]
+
+  @@index([startsAt])
+}
+
+model EventParticipation {
+  id        String   @id @default(cuid())
+  eventId   String
+  userId    String
+  status    String   @default("GOING")
+  checkedIn Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+}
+
+// Sponsored / LIBO-run campaigns: control limited Kins, XP multipliers and partner rewards.
+model Campaign {
+  id          String   @id @default(cuid())
+  name        String
+  description String
+  businessId  String?
+  startsAt    DateTime
+  endsAt      DateTime
+  // { xpMultiplier?: number, kinSpeciesIds?: string[] }
+  config      Json     @default("{}")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  business Business? @relation(fields: [businessId], references: [id])
+  rewards  Reward[]
+}
+
+// ───────────────────────────── Collections & social ─────────────────────────────
+
+model Collection {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CollectionItem[]
+}
+
+model CollectionItem {
+  id           String   @id @default(cuid())
+  collectionId String
+  businessId   String
+  createdAt    DateTime @default(now())
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  business   Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionId, businessId])
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower  User @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String
+  href      String?
+  data      Json             @default("{}")
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+// ───────────────────────────── Trust & safety ─────────────────────────────
+
+model Report {
+  id         String       @id @default(cuid())
+  reporterId String
+  targetType ReportTarget
+  targetId   String
+  reason     ReportReason
+  details    String?
+  status     ReportStatus @default(OPEN)
+  resolution String?
+  handledBy  String?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  reporter User @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json     @default("{}")
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model AnalyticsEvent {
+  id         String   @id @default(cuid())
+  name       String
+  userId     String?
+  businessId String?
+  properties Json     @default("{}")
+  createdAt  DateTime @default(now())
+
+  @@index([name, createdAt])
+  @@index([businessId, name, createdAt])
+}

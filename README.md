@@ -1,1 +1,252 @@
-# libo
+# LIBO — Explore. Collect. Evolve.
+
+LIBO is a Filipino-born local discovery app that turns real-world exploration into a collectible game. Explorers discover places on a map, **check in in person**, earn XP, collect and evolve companion characters called **Kins**, finish quests and unlock **real rewards** from local businesses. Businesses get a dashboard to manage their profile, Kin, rewards, quests and events, and to see how explorers find and visit them.
+
+> *Libot* (Filipino): to roam, wander, explore.
+
+```
+DISCOVER → VISIT → CHECK IN → EARN XP → EVOLVE KIN → UNLOCK REWARD → REDEEM → (Kin resets) → RETURN
+```
+
+This repository is the MVP. It is a working application, not a mock-up: the loop above runs end to end against PostgreSQL, and every game decision is made on the server.
+
+---
+
+## Quick start
+
+Requirements: Node 20+ (tested on 22), PostgreSQL 14+ (tested on 16).
+
+```bash
+npm install
+```
+
+```bash
+cp .env.example .env    # then set DATABASE_URL and a long random AUTH_SECRET
+```
+
+```bash
+npx prisma migrate deploy
+```
+
+```bash
+npm run db:seed
+```
+
+```bash
+npm run dev
+```
+
+Open http://localhost:3000. With `LIBO_DEMO_MODE="true"` the welcome screen has one-tap demo sign-ins.
+
+### Demo accounts (seed data, demo mode only)
+
+All use the password `explore2026`.
+
+| Account | Email | What to try |
+|---|---|---|
+| Explorer | `jade@demo.libo.app` | Bigbrew is **one Moonlight Café check-in away from max level**. Check in → it evolves into Barista King → the Free Moonlight Signature reward unlocks → redeem it. |
+| Business | `owner@moonlight.demo.libo.app` | Verify Jade's code at **Business → Redeem**. Show the rotating check-in code. See analytics. |
+| Admin | `admin@demo.libo.app` | Verify the pending *Bayanihan Bakery*, review reports, edit the XP/level/check-in config. |
+
+**Not near Malate?** On a place page, open *Check in* and tap **Demo: simulate being here**. It only appears in demo mode. It feeds a simulated position into the same server-side validation that real GPS goes through; nothing is skipped.
+
+---
+
+## What's in the MVP
+
+| Area | Status |
+|---|---|
+| Auth: email/password, sessions, email verification, password reset | ✅ Implemented (emails go to the dev mailbox at `/dev/mailbox`) |
+| Google sign-in | ✅ Implemented OAuth code flow, enabled when `GOOGLE_CLIENT_*` are set. Untested without real credentials. |
+| Apple sign-in | ⏳ INTEGRATION REQUIRED |
+| Onboarding: name, photo, city, interests, optional location | ✅ |
+| Map with distinct markers (Kin, rare Kin, event, reward, quest, place), filters, search, place sheet | ✅ |
+| Explore feed: Near You, For You, Trending, Rewards, Rare Kins, Hidden Gems, New, This Weekend | ✅ |
+| Business profiles: gallery, menu, hours, Kin, rewards, quests, events, reviews | ✅ |
+| Check-ins: GPS geofence and/or rotating in-store code, anti-cheat, offline queue | ✅ |
+| XP ledger, explorer levels, streaks, badges | ✅ |
+| Kins: collection, rarity, abilities, evolution, buddy, Evolution Record | ✅ 9 original species, 25 evolution artworks |
+| Rewards: eligibility, unlock, secure redemption, ledger, Kin reset | ✅ |
+| Quests: daily, weekly, monthly, special, city, event, business, plus claiming | ✅ |
+| LIBO Passport, leaderboards | ✅ |
+| Business dashboard: register, profile/media, Kin templates, rewards, quests, events, redemption desk, check-in code, analytics | ✅ |
+| Admin: verification queue, reports, game config, flagged check-ins, audit log | ✅ |
+| Social: follows (data model + leaderboard scope) | 🧱 Architecture only. Activity feed, likes and comments are not built. |
+| Push notifications | ⏳ In-app notifications work; push delivery is INTEGRATION REQUIRED |
+| Video and 360° business media | ⏳ INTEGRATION REQUIRED (images only) |
+| Camera QR scanning at the business desk | ⏳ TODO (staff type the 6-character code) |
+
+---
+
+## Architecture
+
+```
+Browser (Next.js PWA, mobile-first)
+  ├─ React client components — map, check-in, celebrations, sheets
+  │    ├─ TanStack Query: server state, persisted to localStorage for offline use
+  │    └─ Zustand: UI state only (filters, location, toasts, offline check-in queue)
+  └─ Service worker: app shell + read-through cache of safe GET endpoints
+        │
+Next.js route handlers /api/*   ← zod validation, session auth, RBAC, rate limits, same-origin check
+        │
+Services src/server/services/*  ← business logic, one DB transaction per game action
+        │   uses pure engines src/lib/game/* (XP, levels, Kin, quests, eligibility, anti-cheat, geo)
+        │
+Prisma → PostgreSQL             ← XP ledger, reward ledger, audit log, analytics events
+        │
+Adapters src/server/adapters/*  ← email, storage, analytics, OAuth, push (local driver + production stub)
+```
+
+**Server-authoritative by design.** The client sends only raw sensor readings (coordinates, accuracy, an optional in-store code) and an idempotency key. The server computes distance, decides validity, and awards XP, Kin progress, evolution, quest progress, badges and rewards, all inside one transaction, serialised per user with a Postgres advisory lock. Zod schemas are `strict()`, so a client that sends `xp: 99999` gets a validation error.
+
+**Ledgers, not counters.** `XPTransaction` and `RewardLedgerEntry` are append-only. `User.totalXp` is a cached projection written in the same transaction as the ledger; tests assert the two always match.
+
+**Configuration over constants.** XP values, the level curve, the Kin curve, check-in rules (radius allowance, cooldown, daily cap, travel speed, clock skew, QR window) and streak grace live in `GameConfig`. Typed defaults are in `src/lib/game/config.ts`, and admins can change them live at **Admin → Game config** (validated before saving).
+
+### Anti-cheat (from day one)
+
+| Threat | Defence |
+|---|---|
+| Fake "I'm here" | The server computes the haversine distance to the geofence. GPS inaccuracy can widen the radius by at most 40 m. Fixes worse than 150 m are rejected unless the explorer enters a valid in-store code. |
+| No GPS / weak signal | A rotating 6-character HMAC code, valid for the current and previous 60-second window. The business secret never leaves the server. |
+| Spoofed GPS | A zero-accuracy fix landing exactly on the listing pin is flagged for review. |
+| Teleporting | Travel faster than 200 km/h since the last verified check-in is flagged and audited. |
+| Farming | 4-hour cooldown per place, at most one XP-earning visit per place per day, per-user rate limit. Kin abilities have per-visit and shared daily caps. |
+| Double submits | Postgres advisory lock per user plus a unique `clientRequestId`. Offline retries replay the original result. |
+| Stale offline captures | Rejected if captured more than 15 minutes before reaching the server. The client shows **Pending verification**, never a fake success. |
+| Screenshot redemptions | The token is random, stored only as a SHA-256 hash, single-use, and expires after 10 minutes. Generating a new code cancels the old one. Staff verification uses conditional updates, so two devices can't both redeem. Inventory is decremented atomically. |
+
+### The Kin reset loop
+
+When a Kin reaches max level it stops gaining bond XP and its max-level reward unlocks for the current **cycle**. When staff verify the redemption, the Kin resets to level 1 / stage 1, `cycle` increments, and a `KinCycleRecord` is written. That record is the **Evolution Record** shown on the Kin page. Entitlements are unique per `(user, reward, cycle)`, so each journey earns the reward exactly once.
+
+---
+
+## Project structure
+
+```
+prisma/
+  schema.prisma            normalized schema (~40 models)
+  migrations/
+  seed.ts                  deterministic demo seed; replays history through the real services
+  seed-data/               demo content + procedural place illustrations (clearly demo-only)
+src/
+  app/                     routes: (auth), onboarding, (app) consumer shell, business/, admin/, api/
+  components/ui/           design system: Button, Card, BottomSheet, Modal, Tabs, Chip, ProgressBar/XPBar, Toast, Skeleton, Empty/ErrorState…
+  features/                map, businesses, checkins, kins (+ original art), quests, rewards, business, auth, location, moderation
+  lib/game/                pure, unit-tested engines
+  lib/                     API client, providers, analytics client, Kin templates, formatting
+  server/                  env, db, auth/session, rbac, rate-limit, http wrapper, adapters, services
+  services/map/            map provider abstraction
+  theme/tokens.ts          JS access to design tokens (source of truth: app/globals.css @theme)
+  types/                   API DTO contracts shared by server and client
+tests/unit · tests/integration · tests/e2e
+IMPLEMENTATION_PLAN.md     architecture, schema, routes, milestones, testing strategy
+```
+
+---
+
+## Environment variables
+
+See `.env.example` for the full annotated list.
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `DATABASE_URL` | ✅ | PostgreSQL connection string |
+| `AUTH_SECRET` | ✅ | 32+ random bytes; signs check-in codes |
+| `APP_URL` | | Base URL for email links and OAuth redirects |
+| `LIBO_DEMO_MODE` | | `true` enables demo sign-in, the dev mailbox and the location simulator. Always off when `NODE_ENV=production`. |
+| `NEXT_PUBLIC_MAP_PROVIDER`, `NEXT_PUBLIC_MAP_TILE_URL`, `NEXT_PUBLIC_MAP_ATTRIBUTION`, `MAP_API_KEY` | | Map provider adapter. The default CARTO/OSM raster tiles are for development; use a commercial key in production. |
+| `STORAGE_DRIVER`, `STORAGE_LOCAL_DIR`, `S3_*` | | `local` writes re-encoded WebP and thumbnails to `./storage`. `s3` is INTEGRATION REQUIRED. |
+| `EMAIL_DRIVER`, `EMAIL_FROM`, `RESEND_API_KEY` | | `dev` stores mail in the DB. `resend` is implemented but untested without a key. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | | Enable Google sign-in |
+| `APPLE_*` | | INTEGRATION REQUIRED |
+| `ANALYTICS_DRIVER`, `POSTHOG_*` | | `db` (default) powers the business dashboard; PostHog is INTEGRATION REQUIRED |
+| `VAPID_*` | | Web Push, INTEGRATION REQUIRED |
+| `REDIS_URL` | | Shared rate limiting for multi-instance deployments, INTEGRATION REQUIRED |
+
+Never commit `.env`; it is gitignored.
+
+---
+
+## Database
+
+```bash
+npx prisma migrate dev --name <change>
+```
+
+```bash
+npx prisma migrate deploy
+```
+
+```bash
+npm run db:seed
+```
+
+The seed is **idempotent**: it removes previous demo content, including any user's interactions with demo places, recomputes affected users' cached XP from their ledger, and recreates everything. Demo rows are flagged `isDemo`. Explorer histories are produced by calling `performCheckin`, `startRedemption`/`verifyRedemption` and `claimQuest` with past timestamps, so the demo state is exactly what production code would produce.
+
+---
+
+## Testing
+
+| Suite | Command | What it covers |
+|---|---|---|
+| Unit (50) | `npm test` | XP calculation, level curve, Kin levels/evolution/abilities and caps, quest progress and period keys, reward eligibility, check-in validation and anti-cheat, streaks, badges, opening hours |
+| Integration (16) | `npm run test:integration` | Real services against a dedicated `libo_test` database: the check-in loop and ledger consistency, rejection, cooldown and daily cap, impossible travel, in-store codes, idempotent retries, concurrent submissions, quest claiming, Max Kin → reward → redemption → reset → repeat, staff RBAC, code expiry and invalidation, inventory, signup/verify/login/reset, business registration → verification → Kin → reward |
+| E2E (3) | `npm run test:e2e` | Registration → onboarding; new explorer Discover → Check-in → XP → Kin; Max Kin → Reward → staff redemption (with reuse rejected) → Kin reset. Re-seeds first. |
+
+Create the test database first with `createdb libo_test` (or set `TEST_DATABASE_URL`). The integration setup refuses to run against a database whose URL doesn't contain `test`. For E2E with a preinstalled Chromium, set `PW_CHROMIUM_PATH`.
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm run lint
+```
+
+---
+
+## Deployment
+
+1. Provision PostgreSQL and set `DATABASE_URL`, `AUTH_SECRET` and `APP_URL`. Set `LIBO_DEMO_MODE=false`.
+2. Configure production adapters: a map tile provider key, S3-compatible storage, an email provider, and (multi-instance) Redis rate limiting.
+3. Build and run:
+
+```bash
+npm ci
+```
+
+```bash
+npx prisma migrate deploy
+```
+
+```bash
+npm run build
+```
+
+```bash
+npm start
+```
+
+Don't run the demo seed in production. Session cookies are `Secure` in production; serve over HTTPS.
+
+---
+
+## Design system
+
+Tokens live in `src/app/globals.css` (`@theme`): LIBO Orange `#FF7A24`, Coral `#FF6B4A`, Cream `#FFF7E8`, Dark `#291D25`, Teal `#43B7A5`, Yellow `#FFC857`, Purple `#8B6CFF`, plus semantic, rarity and chart tokens. Type uses Fredoka (rounded display) and Plus Jakarta Sans (body), self-hosted so it works on poor connections. Typography utilities are `t-display`, `t-heading`, `t-subheading`, `t-body`, `t-caption`, `t-button` and `t-badge`. Motion respects `prefers-reduced-motion`. Touch targets are at least 44 px. The chart palette was checked with a colour-vision-deficiency validator.
+
+**Kin artwork** is original SVG drawn in code (`src/features/kins/art`), keyed by `artworkKey` (`bigbrew-1`…`3`, `sarimanok-1`…`4`, …). The Bigbrew artwork referenced in the brief wasn't in the repository, so Bigbrew was drawn from its description: coffee-cup body, sunglasses, curled mustache, coffee bean, orange scarf. Final illustrated assets can replace the SVGs by mapping keys to image URLs in `KinArt.tsx`. No data changes are needed.
+
+**Business photos** in the demo are procedurally generated illustrations, processed through the same sharp pipeline as real uploads.
+
+---
+
+## Roadmap
+
+- **Phase 7, Social:** follow UI, activity feed, friend leaderboards, likes and comments, shared and group check-ins (which activate the `group_bonus` ability)
+- **Phase 8, Advanced:** campaign tooling (XP multipliers, limited Kin drops), seasonal collections, passport completion rewards, chains and multi-location tools
+- Push notifications, camera QR scanning, video/360° media, S3 storage, PostHog, Apple sign-in
+- Native shells (Expo) reusing `src/lib/game` and the `/api` contract
+- Business subscriptions and promoted discovery. The consumer experience stays free and never pay-to-win.
