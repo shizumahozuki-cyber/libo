@@ -368,6 +368,8 @@ model Business {
   cuisine        String[]
   tags           String[]
   priceLevel     Int            @default(2)
+  // What a customer usually spends per visit, in centavos. Private to the owner; used for the reward cost helper.
+  avgSpendCents   Int?
   // HMAC secret for rotating in-store check-in codes. Never sent to consumers.
   checkinSecret  String
   proofDocUrl    String?
@@ -736,6 +738,8 @@ model Reward {
   // Requirement object, validated by lib/game/eligibility.ts
   requirement     Json
   terms           String
+  // What one costs the business to make, in centavos. Private to the owner; only used to add up "what you gave".
+  costCents       Int?
   // Total units available. Null = unlimited.
   inventory       Int?
   redeemedCount   Int       @default(0)

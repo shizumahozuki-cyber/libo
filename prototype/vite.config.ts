@@ -28,6 +28,8 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: "@/lib/api", replacement: path.resolve(__dirname, "src/mock/api.ts") },
+      { find: "@/lib/save-file", replacement: path.resolve(__dirname, "src/shims/save-file.ts") },
+      { find: "@/lib/public-url", replacement: path.resolve(__dirname, "src/shims/public-url.ts") },
       { find: "@/lib/analytics-client", replacement: path.resolve(__dirname, "src/mock/analytics-client.ts") },
       { find: "@", replacement: path.resolve(root, "src") },
       { find: /^next\/link$/, replacement: path.resolve(__dirname, "src/shims/next-link.tsx") },

@@ -101,15 +101,15 @@ test.describe("core loop", () => {
     await staff.request.post("/api/auth/demo", { data: { account: "business" } });
     await staff.goto("/business/redeem");
     await staff.getByLabel("Redemption code").fill(code);
-    await staff.getByRole("button", { name: "Verify code" }).click();
-    await expect(staff.getByText("Valid — hand it over!")).toBeVisible();
-    await expect(staff.getByText(/journey #1 complete/)).toBeVisible();
+    await staff.getByRole("button", { name: "Check", exact: true }).click();
+    await expect(staff.getByText("Valid. Hand it over!")).toBeVisible();
+    await expect(staff.getByText(/finished journey 1/)).toBeVisible();
 
     // Reuse is rejected.
-    await staff.getByRole("button", { name: "Next explorer" }).click();
+    await staff.getByRole("button", { name: "Next customer" }).click();
     await staff.getByLabel("Redemption code").fill(code);
-    await staff.getByRole("button", { name: "Verify code" }).click();
-    await expect(staff.locator("p[role=alert]")).toContainText(/already redeemed/i);
+    await staff.getByRole("button", { name: "Check", exact: true }).click();
+    await expect(staff.getByRole("alert").filter({ hasText: /already redeemed/i })).toBeVisible();
     await staffCtx.close();
 
     await expect(page.getByText("Redeemed — enjoy!")).toBeVisible({ timeout: 10_000 });

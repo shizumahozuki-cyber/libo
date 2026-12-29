@@ -5,9 +5,9 @@ import type { RarityDTO } from "@/types/dto";
 export function Pill({ className, tone = "cream", children, icon }: { className?: string; tone?: "cream" | "orange" | "teal" | "purple" | "yellow" | "dark" | "white"; children: React.ReactNode; icon?: React.ReactNode }) {
   const tones = {
     cream: "bg-cream-deep text-ink",
-    orange: "bg-orange-soft text-orange-deep",
-    teal: "bg-teal-soft text-teal-deep",
-    purple: "bg-purple-soft text-purple",
+    orange: "bg-orange-soft text-orange-ink",
+    teal: "bg-teal-soft text-teal-ink",
+    purple: "bg-purple-soft text-purple-ink",
     yellow: "bg-yellow-soft text-[#8a5d00]",
     dark: "bg-dark text-cream",
     white: "bg-white/90 text-ink backdrop-blur",

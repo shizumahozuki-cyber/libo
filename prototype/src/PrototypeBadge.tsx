@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { FlaskConical, RotateCcw, Store, User, X } from "lucide-react";
+import { FlaskConical, HandCoins, MapPinPlus, RotateCcw, Store, User, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getWorld, resetWorld, save } from "./mock/state";
+import { confirmMyRedemption, hasOpenRedemption } from "./mock/backend";
 
 /**
  * Prototype-only helper: a small floating button to switch between the explorer and
@@ -13,7 +14,7 @@ export function PrototypeBadge() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const path = useLocation().pathname;
-  if (["/welcome", "/login", "/signup", "/onboarding", "/forgot-password"].includes(path)) return null;
+  if (["/welcome", "/login", "/signup", "/onboarding", "/forgot-password", "/for-business", "/business/register"].includes(path)) return null;
 
   const switchTo = (session: string, to: string) => {
     getWorld().session = session;
@@ -32,7 +33,11 @@ export function PrototypeBadge() {
         <div className="w-56 rounded-2xl bg-white p-2 text-sm shadow-lift">
           <p className="t-badge px-2 py-1 text-purple">Prototype</p>
           <button onClick={() => switchTo("jade", "/map")} className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left font-semibold hover:bg-cream"><User className="size-4" /> Explorer view (Jade)</button>
+          {hasOpenRedemption() && (
+            <button onClick={() => { confirmMyRedemption(); void qc.invalidateQueries(); setOpen(false); }} className="flex w-full items-center gap-2 rounded-xl bg-yellow-soft px-2 py-2.5 text-left font-semibold"><HandCoins className="size-4 shrink-0" /> The café scanned my code on another phone</button>
+          )}
           <button onClick={() => switchTo("business", "/business/redeem")} className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left font-semibold hover:bg-cream"><Store className="size-4" /> Business view (Moonlight)</button>
+          <button onClick={() => { setOpen(false); nav("/for-business"); }} className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left font-semibold hover:bg-cream"><MapPinPlus className="size-4" /> Pitch: set up a new café</button>
           <button
             onClick={() => {
               if (!confirm("Reset all prototype progress back to the demo start?")) return;

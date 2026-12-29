@@ -65,7 +65,7 @@ export function RedeemSheet({ entitlement, onClose }: { entitlement: Entitlement
               <p className="t-body mx-auto mt-3 max-w-sm text-ink-soft">Show this to the staff when you're ready to use it. The code works once and expires after 10 minutes.</p>
               {r.resetsKin && r.kin && <p className="mx-auto mt-3 max-w-sm rounded-2xl bg-yellow-soft p-3 text-sm font-medium text-[#7a5200]">Redeeming completes {r.kin.name}'s journey: it resets to level 1 so you can evolve it again. Your history is kept.</p>}
               <p className="t-caption mt-3">{r.terms}</p>
-              {start.error && <p role="alert" className="mt-3 text-sm font-medium text-danger">{start.error.message}</p>}
+              {start.error && <p role="alert" className="mt-3 text-sm font-medium text-danger-ink">{start.error.message}</p>}
               <Button className="mt-5" size="lg" block loading={start.isPending} onClick={() => start.mutate()}>I'm at the counter — show code</Button>
             </>
           ) : expired ? (
@@ -79,7 +79,7 @@ export function RedeemSheet({ entitlement, onClose }: { entitlement: Entitlement
               <div className="mx-auto mt-5 w-56 rounded-3xl bg-white p-3 shadow-card ring-1 ring-line" aria-label="Redemption QR code" role="img" dangerouslySetInnerHTML={{ __html: red.qrSvg }} />
               <p className="t-caption mt-4">Or tell the staff this code</p>
               <p className="font-display text-4xl font-bold tracking-[0.3em]" aria-label={`Code ${red.code.split("").join(" ")}`}>{red.code}</p>
-              <p className="mt-3 inline-flex items-center gap-1.5 rounded-chip bg-teal-soft px-3 py-1.5 text-sm font-semibold text-teal-deep">
+              <p className="mt-3 inline-flex items-center gap-1.5 rounded-chip bg-teal-soft px-3 py-1.5 text-sm font-semibold text-teal-ink">
                 <ShieldCheck className="size-4" aria-hidden /> Valid for {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")} · single use
               </p>
               <p className="t-caption mt-3">Waiting for the staff to confirm…</p>

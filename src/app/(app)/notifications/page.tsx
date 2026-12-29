@@ -36,7 +36,7 @@ export default function NotificationsPage() {
           {q.data!.items.map((n) => {
             const inner = (
               <div className={cn("flex gap-3 px-4 py-3.5", !n.readAt && "bg-orange-soft/40")}>
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-cream text-orange-deep">{ICON[n.type] ?? <Bell className="size-5" />}</span>
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-cream text-orange-ink">{ICON[n.type] ?? <Bell className="size-5" />}</span>
                 <div className="min-w-0 flex-1"><p className="font-semibold">{n.title}</p><p className="t-caption">{n.body}</p></div>
                 <span className="shrink-0 text-xs text-ink-faint">{timeAgo(n.createdAt)}</span>
               </div>

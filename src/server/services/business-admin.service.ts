@@ -8,8 +8,10 @@ import { track } from "../adapters/analytics";
 import { storage, MAX_UPLOAD_BYTES } from "../adapters/storage";
 import { requireBusinessAccess, isStaffAdmin } from "../rbac";
 import type { SessionUser } from "../auth/session";
-import { rewardRequirementSchema, questRequirementsSchema, questRewardSchema, isValidCoordinate } from "@/lib/game";
-import { getTemplate } from "@/lib/kin-templates";
+import { rewardRequirementSchema, questRequirementsSchema, questRewardSchema, isValidCoordinate, localDateKey } from "@/lib/game";
+import { buildWeekReport, weekRange } from "@/lib/report";
+import { getTemplate, type KinTemplate } from "@/lib/kin-templates";
+import { visitsToKinLevel } from "@/lib/game/kin";
 import { currentCheckinCode, checkinQrPayload } from "../checkin-code";
 import { getGameConfig } from "./config.service";
 import { notify } from "./notification.service";
@@ -43,16 +45,32 @@ export const registerBusinessSchema = z
     lat: z.number(),
     lng: z.number(),
     website: urlish,
-    description: z.string().trim().min(20, "Tell explorers a little more (20+ characters).").max(1000),
+    description: z.string().trim().max(1000).optional(),
     tagline: z.string().trim().max(80).optional(),
+    avgSpendCents: z.number().int().min(100).max(10_000_000).nullable().optional(),
+    /** Set up in the same step, so a place is never live without something to collect. */
+    kin: z.object({ templateKey: z.string().max(30), name: z.string().trim().min(2).max(24) }).strict().optional(),
+    reward: z
+      .object({
+        title: z.string().trim().min(3).max(60),
+        /** A number of visits, or "kin": when the place's Kin reaches its last form. */
+        after: z.union([z.number().int().min(1).max(100), z.literal("kin")]),
+        inventory: z.number().int().min(1).max(100_000).nullable(),
+        costCents: z.number().int().min(0).max(10_000_000).nullable(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
+  .refine((v) => v.reward?.after !== "kin" || v.kin, { message: "Choose a Kin first.", path: ["reward"] })
   .refine((v) => isValidCoordinate({ lat: v.lat, lng: v.lng }), { message: "Pick your location on the map.", path: ["lat"] });
 
 export async function registerBusiness(user: SessionUser, input: z.infer<typeof registerBusinessSchema>) {
   const [category, city] = await Promise.all([db.category.findUnique({ where: { slug: input.categorySlug } }), db.city.findUnique({ where: { slug: input.citySlug } })]);
   if (!category || !city) throw Errors.invalid("Choose a valid category and city.");
   const hood = input.neighborhoodSlug ? await db.neighborhood.findUnique({ where: { cityId_slug: { cityId: city.id, slug: input.neighborhoodSlug } } }) : null;
+  const template = input.kin ? getTemplate(input.kin.templateKey) : null;
+  if (input.kin && !template) throw Errors.invalid("Choose a Kin template.");
   const business = await db.$transaction(async (tx) => {
     const b = await tx.business.create({
       data: {
@@ -60,7 +78,8 @@ export async function registerBusiness(user: SessionUser, input: z.infer<typeof 
         name: input.name,
         legalName: input.legalName,
         tagline: input.tagline ?? null,
-        description: input.description,
+        description: input.description || defaultDescription(input.name, city.name),
+        avgSpendCents: input.avgSpendCents ?? null,
         status: "PENDING",
         ownerId: user.id,
         categoryId: category.id,
@@ -75,12 +94,51 @@ export async function registerBusiness(user: SessionUser, input: z.infer<typeof 
         staff: { create: { userId: user.id, role: "OWNER" } },
       },
     });
+    const species = template
+      ? await tx.kinSpecies.create({ data: newKinData(b, template, { name: input.kin!.name, personality: template.personality, lore: `Lives at ${b.name} and greets every explorer who walks in.` }) })
+      : null;
+    if (input.reward) {
+      const kinReward = input.reward.after === "kin";
+      const visits = kinReward ? visitsToKinLevel(species!.maxLevel) : (input.reward.after as number);
+      await tx.reward.create({
+        data: {
+          businessId: b.id,
+          kinSpeciesId: kinReward ? species!.id : null,
+          resetsKin: kinReward,
+          title: input.reward.title,
+          description: kinReward ? `Raise ${species!.name} to its last form at ${b.name}. That takes about ${visits} visits.` : `Yours after ${visits} visit${visits === 1 ? "" : "s"} to ${b.name}.`,
+          terms: "One each time you earn it. Show the code at the counter.",
+          requirement: kinReward ? { type: "kin_level", level: species!.maxLevel } : { type: "visits", count: visits },
+          inventory: input.reward.inventory,
+          costCents: input.reward.costCents,
+          validityDays: 30,
+        },
+      });
+    }
     if (user.role === "USER") await tx.user.update({ where: { id: user.id }, data: { role: "BUSINESS_OWNER" } });
     await audit({ actorId: user.id, action: "business.registered", entityType: "Business", entityId: b.id }, tx);
     return b;
   });
   track("business_created", { userId: user.id, businessId: business.id });
   return business;
+}
+
+const defaultDescription = (name: string, town: string) => `${name} is on LIBO in ${town}. Drop by, check in and see who lives here.`;
+
+/** A new Kin built from one of LIBO's ready-made characters. Rarity is always decided by LIBO. */
+function newKinData(b: { id: string; slug: string; name: string; categoryId: string }, t: KinTemplate, own: { name: string; personality: string; lore: string }) {
+  return {
+    slug: `${slugify(own.name)}-${b.slug}`.slice(0, 60),
+    title: `${b.name}'s Kin`,
+    rarity: "COMMON" as const,
+    categoryId: b.categoryId,
+    businessId: b.id,
+    ability: t.ability,
+    maxLevel: 10,
+    templateKey: t.key,
+    evolutions: { create: t.stages.map((s, i) => ({ stage: i + 1, name: s.name, minLevel: s.minLevel, description: s.description, artworkKey: `${t.art}-${i + 1}` })) },
+    ...own,
+  };
 }
 
 export const updateBusinessSchema = z
@@ -95,6 +153,7 @@ export const updateBusinessSchema = z
     tags: z.array(z.string().trim().min(1).max(24)).max(12).optional(),
     cuisine: z.array(z.string().trim().min(1).max(24)).max(8).optional(),
     priceLevel: z.number().int().min(1).max(4).optional(),
+    avgSpendCents: z.number().int().min(100).max(10_000_000).nullable().optional(),
     hours: z.array(z.object({ dayOfWeek: z.number().int().min(0).max(6), openMin: z.number().int().min(0).max(1440), closeMin: z.number().int().min(1).max(2880) }).refine((h) => h.closeMin > h.openMin, "Closing time must be after opening time")).max(14).optional(),
     publish: z.boolean().optional(),
   })
@@ -163,22 +222,7 @@ export async function setBusinessKin(user: SessionUser, businessId: string, inpu
         data: { name: input.name, personality: input.personality, lore: input.lore, ability: t.ability, templateKey: t.key, evolutions: { create: stages } },
       });
     }
-    return tx.kinSpecies.create({
-      data: {
-        slug: `${slugify(input.name)}-${business.slug}`.slice(0, 60),
-        name: input.name,
-        title: `${business.name}'s Kin`,
-        rarity: "COMMON",
-        categoryId: business.categoryId,
-        businessId,
-        personality: input.personality,
-        lore: input.lore,
-        ability: t.ability,
-        maxLevel: 10,
-        templateKey: t.key,
-        evolutions: { create: stages },
-      },
-    });
+    return tx.kinSpecies.create({ data: newKinData(business, t, { name: input.name, personality: input.personality, lore: input.lore }) });
   });
 }
 
@@ -194,6 +238,7 @@ export const createRewardSchema = z
     validityDays: z.number().int().min(1).max(365).nullable(),
     expiresAt: z.string().datetime().nullable(),
     imageUrl: z.string().max(300).nullable().optional(),
+    costCents: z.number().int().min(0).max(10_000_000).nullable().optional(),
   })
   .strict();
 
@@ -217,6 +262,7 @@ export async function createReward(user: SessionUser, businessId: string, input:
       validityDays: input.validityDays,
       expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
       imageUrl: input.imageUrl ?? null,
+      costCents: input.costCents ?? null,
     },
   });
   await audit({ actorId: user.id, action: "reward.created", entityType: "Reward", entityId: r.id, metadata: { businessId } });
@@ -331,11 +377,13 @@ export async function getBusinessAnalytics(user: SessionUser, businessId: string
   const allTimeFirst = await db.checkIn.groupBy({ by: ["userId"], where: { businessId, status: "VERIFIED", userId: { in: [...visitsByUser.keys()] } }, _min: { createdAt: true } });
   const discoveries = allTimeFirst.filter((r) => r._min.createdAt && r._min.createdAt >= since).length;
 
+  const tz = (await getGameConfig()).streak.timezone;
   const series: { date: string; checkins: number; unique: number }[] = [];
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(now.getTime() - i * 86_400_000);
-    const key = d.toISOString().slice(0, 10);
-    const dayRows = checkins.filter((c) => c.createdAt.toISOString().slice(0, 10) === key);
+    // Philippine days, not UTC ones: a 7 AM coffee belongs to today.
+    const key = localDateKey(d, tz);
+    const dayRows = checkins.filter((c) => localDateKey(c.createdAt, tz) === key);
     series.push({ date: key, checkins: dayRows.length, unique: new Set(dayRows.map((r) => r.userId)).size });
   }
   const kinInteractions = species ? await db.analyticsEvent.count({ where: { businessId, name: { in: ["kin_level_up", "kin_evolved", "kin_collected"] }, createdAt: { gte: since } } }) : 0;
@@ -357,6 +405,39 @@ export async function getBusinessAnalytics(user: SessionUser, businessId: string
       eventParticipation: participations,
     },
     series,
+  };
+}
+
+/** "Your week" for the owner, plus how close people are to finishing the place's Kin. */
+export async function getWeekReport(user: SessionUser, businessId: string, weeksAgo = 0, now = new Date()) {
+  await requireBusinessAccess(user, businessId, "STAFF");
+  const tz = (await getGameConfig()).streak.timezone;
+  const r = weekRange(now, tz, weeksAgo);
+  const week = { gte: new Date(r.start), lt: new Date(r.until) };
+  const [rows, refused, used, seen, hours, species] = await Promise.all([
+    db.checkIn.findMany({ where: { businessId, status: "VERIFIED", createdAt: { gte: new Date(r.weekBefore), lt: new Date(r.until) } }, select: { userId: true, createdAt: true } }),
+    db.checkIn.findMany({ where: { businessId, status: { in: ["REJECTED", "FLAGGED"] }, createdAt: week }, select: { rejectReason: true, createdAt: true } }),
+    db.rewardRedemption.findMany({ where: { businessId, status: "REDEEMED", verifiedAt: week }, select: { verifiedAt: true, reward: { select: { title: true, costCents: true } } } }),
+    db.analyticsEvent.groupBy({ by: ["name"], where: { businessId, name: { in: ["map_impression", "business_viewed"] }, createdAt: week }, _count: { _all: true } }),
+    db.businessHours.findMany({ where: { businessId }, select: { dayOfWeek: true } }),
+    db.kinSpecies.findFirst({ where: { businessId, isActive: true }, include: { evolutions: { orderBy: { stage: "desc" }, take: 1 }, userKins: { select: { level: true } } } }),
+  ]);
+  const people = [...new Set(rows.map((v) => v.userId))];
+  const first = await db.checkIn.groupBy({ by: ["userId"], where: { businessId, status: "VERIFIED", userId: { in: people } }, _min: { createdAt: true } });
+  const count = (n: string) => seen.find((s) => s.name === n)?._count._all ?? 0;
+  return {
+    report: buildWeekReport({
+      now, timeZone: tz, weeksAgo,
+      visits: rows.map((v) => ({ userId: v.userId, at: v.createdAt })),
+      firstVisit: new Map(first.map((f) => [f.userId, f._min.createdAt!])),
+      refused: refused.map((x) => ({ reason: x.rejectReason, at: x.createdAt })),
+      rewardsUsed: used.map((x) => ({ title: x.reward.title, costCents: x.reward.costCents, at: x.verifiedAt! })),
+      seen: { map: count("map_impression"), opened: count("business_viewed") },
+      openDays: [...new Set(hours.map((h) => h.dayOfWeek))],
+    }),
+    kin: species
+      ? { name: species.name, artworkKey: species.evolutions[0]?.artworkKey ?? null, raising: species.userKins.length, almost: species.userKins.filter((k) => k.level === species.maxLevel - 1).length }
+      : null,
   };
 }
 

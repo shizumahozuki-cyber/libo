@@ -1,15 +1,17 @@
 "use client";
 import { useState } from "react";
-import { Gift } from "lucide-react";
+import { Pause, Play, Plus } from "lucide-react";
 import { NeedsBusiness } from "@/features/business/BusinessShell";
 import { useManage } from "@/features/business/useManage";
 import { useBizMutation, api } from "@/features/business/useBizMutation";
+import { costOf, emptyReward, RewardForm, spendOf, visitsOf, type RewardDraft } from "@/features/business/RewardForm";
+import { CostLine, RewardMeter, visitsFor } from "@/features/business/RewardMeter";
 import type { ManageDTO } from "@/features/business/types";
-import { Card, SectionHeader } from "@/components/ui/Card";
-import { Field, TextArea, Select } from "@/components/ui/Field";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { Pill } from "@/components/ui/Badge";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useT } from "@/i18n";
 
 export default function RewardsAdmin() {
   return <NeedsBusiness>{(b) => <Loader id={b.id} />}</NeedsBusiness>;
@@ -20,43 +22,53 @@ function Loader({ id }: { id: string }) {
 }
 
 function Inner({ b }: { b: ManageDTO }) {
+  const t = useT();
   const kin = b.kinSpecies[0];
-  const [f, setF] = useState({ title: "", description: "", terms: "One per explorer. Not combinable with other promos.", type: kin ? "kin_level" : "visits", n: kin ? kin.maxLevel : 3, inventory: "100", validityDays: "30" });
-  const create = useBizMutation(b.id, () => api(`/api/businesses/${b.id}/rewards`, {
-    body: { title: f.title, description: f.description, terms: f.terms, requirement: f.type === "kin_level" ? { type: "kin_level", level: f.n } : { type: "visits", count: f.n }, inventory: f.inventory ? Number(f.inventory) : null, validityDays: f.validityDays ? Number(f.validityDays) : null, expiresAt: null },
-  }), "Reward created");
-  const toggle = useBizMutation(b.id, (v: { id: string; isActive: boolean }) => api(`/api/businesses/${b.id}/rewards/${v.id}`, { method: "PATCH", body: { isActive: v.isActive } }), "Reward updated");
+  const last = kin?.evolutions.at(-1);
+  const blank = (): RewardDraft => ({ ...emptyReward(t, b.category.slug, Boolean(kin) && !b.rewards.some((r) => r.resetsKin && r.isActive)), spend: b.avgSpendCents ? String(b.avgSpendCents / 100) : "" });
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(blank);
+  const visits = visitsOf(draft, kin?.maxLevel);
+  const create = useBizMutation(b.id, async () => {
+    const byKin = draft.after === "kin" && kin;
+    await api(`/api/businesses/${b.id}/rewards`, {
+      body: {
+        title: draft.title.trim(),
+        description: byKin ? `Raise ${kin.name} to its last form at ${b.name}. That takes about ${visits} visits.` : `Yours after ${visits} visit${visits === 1 ? "" : "s"} to ${b.name}.`,
+        terms: "One each time you earn it. Show the code at the counter.",
+        requirement: byKin ? { type: "kin_level", level: kin.maxLevel } : { type: "visits", count: visits },
+        inventory: draft.limit, costCents: costOf(draft), validityDays: 30, expiresAt: null,
+      },
+    });
+    if (spendOf(draft) && spendOf(draft) !== b.avgSpendCents) await api(`/api/businesses/${b.id}`, { method: "PATCH", body: { avgSpendCents: spendOf(draft) } });
+    setOpen(false);
+  }, t("Reward added"));
+  const toggle = useBizMutation(b.id, (v: { id: string; isActive: boolean }) => api(`/api/businesses/${b.id}/rewards/${v.id}`, { method: "PATCH", body: { isActive: v.isActive } }), t("Saved"));
+
   return (
-    <div className="space-y-6">
-      <h1 className="t-display">Rewards</h1>
-      <div className="space-y-3">
+    <div className="mx-auto max-w-xl">
+      <h1 className="t-display">{t("Rewards")}</h1>
+      <p className="t-body mt-1 text-ink-soft">{t("You decide what, how often and how many. Nobody gets one without really coming in.")}</p>
+      <div className="mt-5 space-y-4">
         {b.rewards.map((r) => (
-          <Card key={r.id} className="flex flex-wrap items-center gap-3 p-4">
-            <span className="flex size-11 items-center justify-center rounded-xl bg-orange-soft text-coral"><Gift className="size-5" /></span>
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold">{r.title} {!r.isActive && <Pill tone="dark">Paused</Pill>} {r.resetsKin && <Pill tone="teal">Kin journey</Pill>}</p>
-              <p className="t-caption">{r.requirement.type === "kin_level" ? `Kin level ${r.requirement.level}` : `${r.requirement.count} visits`} · {r.redeemedCount}{r.inventory ? ` / ${r.inventory}` : ""} redeemed</p>
-            </div>
-            <Button size="sm" variant="secondary" onClick={() => toggle.mutate({ id: r.id, isActive: !r.isActive })}>{r.isActive ? "Pause" : "Activate"}</Button>
+          <Card key={r.id} className={r.isActive ? "p-5" : "bg-white/60 p-5"}>
+            <RewardMeter reward={r} />
+            {r.costCents !== null && b.avgSpendCents !== null && r.isActive && <div className="mt-4"><CostLine visits={visitsFor(r)} costCents={r.costCents} spendCents={b.avgSpendCents} /></div>}
+            <Button className="mt-4" size="md" variant="secondary" block loading={toggle.isPending && toggle.variables?.id === r.id} onClick={() => toggle.mutate({ id: r.id, isActive: !r.isActive })} icon={r.isActive ? <Pause className="size-5" aria-hidden /> : <Play className="size-5" aria-hidden />}>
+              {r.isActive ? t("Pause this reward") : t("Paused. Start it again")}
+            </Button>
           </Card>
         ))}
-        {!b.rewards.length && <p className="t-caption">No rewards yet — create your first below.</p>}
+        {!b.rewards.length && <Card className="p-5"><p className="t-body text-ink-soft">{t("Nothing yet. A small reward gives people a reason to choose you.")}</p></Card>}
+        <Button size="lg" block icon={<Plus className="size-5" aria-hidden />} onClick={() => { setDraft(blank()); setOpen(true); }}>{t("Add a reward")}</Button>
       </div>
-      <Card className="space-y-4 p-5">
-        <SectionHeader title="Create a reward" subtitle="Rewards unlock automatically when explorers meet the requirement. Redemption is verified by your staff." />
-        <Field label="Title" value={f.title} placeholder="Free Medium Coffee" maxLength={60} onChange={(e) => setF({ ...f, title: e.target.value })} />
-        <TextArea label="Description" value={f.description} maxLength={300} onChange={(e) => setF({ ...f, description: e.target.value })} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Select label="Requirement" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value, n: e.target.value === "kin_level" ? (kin?.maxLevel ?? 10) : 3 })}>
-            {kin && <option value="kin_level">Kin level</option>}<option value="visits">Number of visits</option>
-          </Select>
-          <Field label={f.type === "kin_level" ? "Kin level" : "Visits"} type="number" min={1} max={f.type === "kin_level" ? kin?.maxLevel : 100} value={f.n} onChange={(e) => setF({ ...f, n: Number(e.target.value) })} hint={f.type === "kin_level" && kin && f.n >= kin.maxLevel ? "Max-level rewards reset the Kin so explorers can earn it again." : undefined} />
-          <Field label="Redemption limit (total)" type="number" min={1} value={f.inventory} onChange={(e) => setF({ ...f, inventory: e.target.value })} hint="Leave empty for unlimited" />
-          <Field label="Valid for (days after unlock)" type="number" min={1} value={f.validityDays} onChange={(e) => setF({ ...f, validityDays: e.target.value })} />
-        </div>
-        <TextArea label="Terms" value={f.terms} maxLength={500} onChange={(e) => setF({ ...f, terms: e.target.value })} />
-        <Button onClick={() => create.mutate(undefined)} loading={create.isPending} disabled={f.title.length < 3 || f.description.length < 5}>Create reward</Button>
-      </Card>
+      <BottomSheet open={open} onClose={() => setOpen(false)} title={t("Add a reward")} className="bg-cream">
+        <form className="px-5 pb-6" onSubmit={(e) => { e.preventDefault(); create.mutate(undefined); }}>
+          <h2 className="t-heading mb-5">{t("Add a reward")}</h2>
+          <RewardForm value={draft} onChange={setDraft} category={b.category.slug} kin={kin && last ? { name: kin.name, artworkKey: last.artworkKey, maxLevel: kin.maxLevel } : null} />
+          <Button type="submit" className="mt-7" size="lg" block loading={create.isPending} disabled={draft.title.trim().length < 3}>{t("Add it")}</Button>
+        </form>
+      </BottomSheet>
     </div>
   );
 }

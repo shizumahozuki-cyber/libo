@@ -46,7 +46,7 @@ export default function KinDetailPage({ params }: { params: Promise<{ id: string
           <RarityBadge rarity={s.rarity} />
           <h1 className="t-display mt-2">{s.name}</h1>
           <p className="font-display text-lg font-semibold text-ink-soft">{evo.name}</p>
-          {s.business && <Link href={`/place/${s.business.slug}`} className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-orange-deep"><MapPin className="size-4" aria-hidden /> {s.business.name}</Link>}
+          {s.business && <Link href={`/place/${s.business.slug}`} className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-orange-ink"><MapPin className="size-4" aria-hidden /> {s.business.name}</Link>}
         </div>
       </div>
       <div className="space-y-6 px-4">
@@ -63,7 +63,7 @@ export default function KinDetailPage({ params }: { params: Promise<{ id: string
           </div>
           {next && p.status !== "MAXED" && <p className="t-caption mt-3 text-center">Evolves into <b>???</b> at level {next.minLevel}</p>}
           {p.isActiveCompanion ? (
-            <p className="mt-3 flex items-center justify-center gap-1.5 text-sm font-semibold text-teal-deep"><Star className="size-4 fill-teal" aria-hidden /> Your exploring buddy</p>
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-sm font-semibold text-teal-ink"><Star className="size-4 fill-teal" aria-hidden /> Your exploring buddy</p>
           ) : (
             <Button className="mt-3" variant="secondary" block loading={activate.isPending} onClick={() => activate.mutate()}>Make {s.name} my buddy</Button>
           )}

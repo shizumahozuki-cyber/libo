@@ -1,20 +1,21 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Mail, Store, Compass } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { api, ApiError } from "@/lib/api";
 import { useMeta } from "@/hooks/queries";
 import { cn } from "@/lib/cn";
+import { takeNextStop } from "@/lib/next-stop";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
   const meta = useMeta();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [accountType, setAccountType] = useState<"explorer" | "business">("explorer");
+  const [accountType, setAccountType] = useState<"explorer" | "business">(useSearchParams().get("as") === "business" ? "business" : "explorer");
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
@@ -29,7 +30,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       // Navigate only: a router.refresh() here races the navigation, and on a slow connection it can land
       // last and leave the person on this form after their account was already created. The button keeps
       // its spinner until the next page appears, so nobody is tempted to submit twice.
-      router.replace(res.next);
+      router.replace(res.next === "/map" ? (takeNextStop() ?? res.next) : res.next);
     } catch (err) {
       setLoading(false);
       if (err instanceof ApiError) {
@@ -47,7 +48,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           <legend className="mb-1.5 text-sm font-semibold">I'm joining as</legend>
           <div className="grid grid-cols-2 gap-2">
             {([["explorer", "Explorer", Compass], ["business", "Business", Store]] as const).map(([v, l, I]) => (
-              <button type="button" key={v} aria-pressed={accountType === v} onClick={() => setAccountType(v)} className={cn("flex items-center justify-center gap-2 rounded-2xl border-2 py-3 font-display font-semibold transition", accountType === v ? "border-orange bg-orange-soft text-orange-deep" : "border-line bg-white")}>
+              <button type="button" key={v} aria-pressed={accountType === v} onClick={() => setAccountType(v)} className={cn("flex items-center justify-center gap-2 rounded-2xl border-2 py-3 font-display font-semibold transition", accountType === v ? "border-orange bg-orange-soft text-orange-ink" : "border-line bg-white")}>
                 <I className="size-5" aria-hidden /> {l}
               </button>
             ))}
@@ -66,8 +67,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         error={fieldErrors.password}
         hint={mode === "signup" ? "8+ characters with letters and numbers." : undefined}
       />
-      {mode === "login" && <Link href="/forgot-password" className="block text-right text-sm font-semibold text-orange-deep">Forgot password?</Link>}
-      {error && <p role="alert" className="rounded-2xl bg-danger-soft p-3 text-sm font-medium text-danger">{error}</p>}
+      {mode === "login" && <Link href="/forgot-password" className="block text-right text-sm font-semibold text-orange-ink">Forgot password?</Link>}
+      {error && <p role="alert" className="rounded-2xl bg-danger-soft p-3 text-sm font-medium text-danger-ink">{error}</p>}
       <Button type="submit" size="lg" block loading={loading}>{mode === "signup" ? "Create account" : "Sign in"}</Button>
       {(meta.data?.auth.google || meta.data?.auth.apple) && (
         <div className="space-y-2 pt-2">

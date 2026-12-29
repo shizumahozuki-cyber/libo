@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Wand2 } from "lucide-react";
+import { Store, Wand2 } from "lucide-react";
 import { KinArt } from "@/features/kins/art/KinArt";
 import { Button } from "@/components/ui/Button";
 import { Logo } from "@/components/Logo";
@@ -65,9 +65,10 @@ export function Welcome() {
         <div className="mt-auto space-y-3 pt-8">
           <Link href="/signup" className="block"><Button size="lg" block>Start exploring</Button></Link>
           <Link href="/login" className="block"><Button size="lg" variant="secondary" block>I already have an account</Button></Link>
+          <Link href="/for-business" className="flex min-h-12 items-center justify-center gap-2 font-semibold text-orange-ink"><Store className="size-5" aria-hidden /> Own a café or shop?</Link>
           {meta.data?.demoMode && (
             <div className="rounded-2xl border-2 border-dashed border-purple/40 bg-purple-soft/50 p-3">
-              <p className="t-badge mb-2 flex items-center gap-1.5 text-purple"><Wand2 className="size-3.5" aria-hidden /> Demo mode — sample accounts</p>
+              <p className="t-badge mb-2 flex items-center gap-1.5 text-purple-ink"><Wand2 className="size-3.5" aria-hidden /> Demo mode — sample accounts</p>
               <div className="grid grid-cols-3 gap-2">
                 {(["explorer", "business", "admin"] as const).map((a) => (
                   <Button key={a} size="sm" variant="secondary" loading={demoLoading === a} onClick={() => demo(a)} className="capitalize">{a}</Button>

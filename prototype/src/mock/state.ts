@@ -4,10 +4,11 @@
  * per-explorer progress lives here and is changed only by the demo backend.
  */
 import snapshotJson from "../data/snapshot.json";
-import { EVENTS, KINS, QUESTS, REWARDS } from "../../../prisma/seed-data/content";
+import { EVENTS, KINS, QUESTS, REWARDS, type DemoKin, type DemoReward } from "../../../prisma/seed-data/content";
 import { DEFAULT_GAME_CONFIG, periodKeyFor, type QuestTypeName } from "@/lib/game";
 import { localDay, onNextWeekday, slide } from "./time";
 import type { BusinessDetailDTO, BusinessSummaryDTO, KinSpeciesDTO, MeDTO, RewardDTO } from "@/types/dto";
+import type { ManageDTO } from "@/features/business/types";
 
 // ─── Snapshot (typed view) ────────────────────────────────────────────────
 export interface QuestSnap { id: string; slug: string; title: string; description: string; type: string; business: { id: string; name: string; slug: string } | null; endsAt: string | null; periodKey: string; status: string; ratio: number; requirements: { label: string; current: number; target: number }[]; reward: { xp: number; label: string | null; rewardTitle: string | null; kinName: string | null } }
@@ -29,12 +30,16 @@ interface Snapshot {
   notifications: { items: Notif[] };
   leaderboards: Record<string, { entries: { userId: string; isMe: boolean; score: number; displayName: string; username: string; level: number; avatarUrl: string | null; rank: number }[]; me: unknown }>;
   myBusinesses: { businesses: { id: string; slug: string; name: string; status: string; publishedAt: string | null }[] };
-  manage: Record<string, unknown> & { id: string; rewards: unknown[]; quests: unknown[]; events: unknown[]; media: unknown[]; kinSpecies: { name: string }[] };
+  manage: ManageDTO;
+  /** Moonlight's raw comings and goings (people are numbers), so the weekly report is worked out on the phone. */
+  moonlight: MoonlightLog;
   analytics: Record<string, unknown>;
   bizRedemptions: { items: { id: string; reward: string; explorer: string; at: string }[] };
   admin: { overview: unknown; config: unknown; reports: { items: unknown[] }; businesses: Record<string, { items: unknown[] }> };
 }
 const captured = snapshotJson as unknown as Snapshot;
+/** Moonlight's log exactly as captured; report.ts moves it by whole weeks. */
+export const capturedLog = { log: captured.moonlight, capturedAt: captured.capturedAt };
 export const snap: Snapshot = slide(captured, localDay(Date.now()) - localDay(Date.parse(captured.capturedAt)));
 {
   const weekdayOf = new Map(EVENTS.filter((e) => e.weekday !== undefined).map((e) => [e.name, e.weekday!]));
@@ -44,24 +49,35 @@ export const snap: Snapshot = slide(captured, localDay(Date.now()) - localDay(Da
 }
 
 // ─── Content lookups ──────────────────────────────────────────────────────
+// Everything asks through these, so a café set up on this phone behaves exactly like the captured ones.
 export const MOONLIGHT_SLUG = "moonlight-cafe";
-export const bizBySlug = (slug: string) => snap.businesses[slug];
-export const bizById = (id: string) => Object.values(snap.businesses).find((b) => b.id === id);
-export const speciesDTO = (slug: string) => snap.kins.entries.find((e) => e.species.slug === slug)!.species;
-export const kinDefForBusiness = (bizSlug: string) => KINS.find((k) => k.business === bizSlug) ?? null;
-export const kinDef = (slug: string) => KINS.find((k) => k.key === slug)!;
+export type RewardRow = { def: DemoReward; dto: RewardDTO };
+export const allPlaces = (): BusinessSummaryDTO[] => [...snap.nearbyAll, ...getWorld().places.map((p) => p.detail)];
+export const bizBySlug = (slug: string) => snap.businesses[slug] ?? getWorld().places.find((p) => p.detail.slug === slug)?.detail;
+export const bizById = (id: string) => Object.values(snap.businesses).find((b) => b.id === id) ?? getWorld().places.find((p) => p.detail.id === id)?.detail;
+export const kinDefs = (): DemoKin[] => [...KINS, ...getWorld().places.flatMap((p) => (p.kin ? [p.kin] : []))];
+export const allSpecies = (): KinSpeciesDTO[] => [...snap.kins.entries.map((e) => e.species), ...getWorld().places.flatMap((p) => (p.detail.kinSpecies ? [p.detail.kinSpecies] : []))];
+export const speciesDTO = (slug: string) => allSpecies().find((s) => s.slug === slug)!;
+export const kinDefForBusiness = (bizSlug: string) => kinDefs().find((k) => k.business === bizSlug) ?? null;
+export const kinDef = (slug: string) => kinDefs().find((k) => k.key === slug)!;
+
+/** The owner's view of a place, or undefined if nobody on this phone runs it. */
+export const manageOf = (id: string): ManageDTO | undefined => (getWorld().manage.id === id ? getWorld().manage : getWorld().places.find((p) => p.manage.id === id)?.manage);
 
 /** Reward definitions joined with the RewardDTO the UI shows. */
-export const rewardDefs = REWARDS.map((def) => {
-  const dto = bizBySlug(def.business)?.rewards.find((r) => r.title === def.title) ?? null;
-  return { def, dto };
-}).filter((r): r is { def: (typeof REWARDS)[number]; dto: RewardDTO } => Boolean(r.dto));
+const capturedRewards = REWARDS.map((def) => ({ def, dto: snap.businesses[def.business]?.rewards.find((r) => r.title === def.title) })).filter((r): r is RewardRow => Boolean(r.dto));
+export const rewardDefs = (): RewardRow[] => [...capturedRewards, ...getWorld().rewards];
+/** False once the owner has paused it or the last one is gone. */
+export function rewardIsLive(r: RewardRow) {
+  const row = r.dto.business ? manageOf(r.dto.business.id)?.rewards.find((x) => x.id === r.dto.id) : undefined;
+  return !row || (row.isActive && (row.inventory === null || row.redeemedCount < row.inventory));
+}
 
 /** Quests that exist in the snapshot (i.e. are active), with their rules from the seed content. */
 export const questDefs = snap.quests.quests.flatMap((q) => {
   const def = QUESTS.find((d) => d.slug === q.slug);
   if (!def) return [];
-  const requirements = def.requirements.map((r) => (r.type === "visit_business" ? { ...r, businessId: bizBySlug(r.businessId)?.id ?? r.businessId } : r));
+  const requirements = def.requirements.map((r) => (r.type === "visit_business" ? { ...r, businessId: snap.businesses[r.businessId]?.id ?? r.businessId } : r));
   return [{ snap: q, def: { ...def, requirements } }];
 });
 
@@ -99,12 +115,32 @@ export interface World {
   day: number;
   session: string | null; // explorer id | "business" | "admin"
   explorers: Record<string, Explorer>;
-  bizRedemptions: { id: string; reward: string; explorer: string; at: string }[];
-  manage: typeof snap.manage;
+  bizRedemptions: { id: string; reward: string; explorer: string; at: string; placeId?: string }[];
+  manage: ManageDTO;
+  /** Set up on this phone with "Put your place on the map". */
+  places: { detail: BusinessDetailDTO; manage: ManageDTO; kin: DemoKin | null }[];
+  /** Rewards owners added on this phone, for any place. */
+  rewards: RewardRow[];
+  /** Check-ins the demo turned down, for the weekly report. */
+  refused: { placeId: string; reason: string; at: number }[];
+  /** Reward codes from another phone that were already used here. */
+  scanned: string[];
+}
+
+export interface MoonlightLog {
+  /** Which number is Jade. */
+  jade: number;
+  visits: { u: number; at: string }[];
+  first: Record<string, string>;
+  refused: { reason: string | null; at: string }[];
+  used: { title: string; costCents: number | null; at: string }[];
+  seen: { date: string; map: number; opened: number }[];
+  /** Levels of everyone raising Bigbrew except Jade, whose level lives on this phone. */
+  kinLevels: number[];
 }
 
 const KEY = "libo-prototype-world";
-const VERSION = 2;
+const VERSION = 3;
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 const DAY = 86_400_000;
@@ -116,7 +152,7 @@ function jadeFromSnapshot(): Explorer {
   for (const b of Object.values(snap.businesses)) {
     const n = b.me?.visits ?? 0;
     const last = b.me?.lastCheckInAt ? new Date(b.me.lastCheckInAt).getTime() : null;
-    for (let i = 0; i < n && last; i++) visits.push({ id: uid(), businessId: b.id, at: last - i * 3 * DAY, xp: 50, kinXp: 120, flags: b.isHiddenGem ? ["hidden_gem"] : [] });
+    for (let i = 0; i < n && last; i++) visits.push({ id: uid(), businessId: b.id, at: last - i * 3 * DAY, xp: 50, kinXp: 120, flags: ["captured", ...(b.isHiddenGem ? ["hidden_gem"] : [])] });
   }
   visits.sort((a, b) => a.at - b.at);
   const kins: Record<string, KinState> = {};
@@ -177,7 +213,7 @@ export function newExplorer(email: string, password: string): Explorer {
 
 function fresh(): World {
   const jade = jadeFromSnapshot();
-  return { version: VERSION, day: localDay(Date.now()), session: null, explorers: { [jade.id]: jade }, bizRedemptions: snap.bizRedemptions.items, manage: structuredClone(snap.manage) };
+  return { version: VERSION, day: localDay(Date.now()), session: null, explorers: { [jade.id]: jade }, bizRedemptions: snap.bizRedemptions.items, manage: structuredClone(snap.manage), places: [], rewards: [], refused: [], scanned: [] };
 }
 
 /** After a break of several days, carry on as if the last visit was yesterday: the streak survives and check-ins work again. */
@@ -187,6 +223,7 @@ function catchUp(w: World): World {
   if (missed > 0) {
     w = slide(w, missed);
     for (const x of Object.values(w.explorers)) for (const v of x.visits) v.at += missed * DAY;
+    for (const r of w.refused) r.at += missed * DAY;
   }
   return { ...w, day: today };
 }
@@ -218,4 +255,3 @@ export const currentExplorer = (): Explorer | null => {
   const w = getWorld();
   return w.session && w.explorers[w.session] ? w.explorers[w.session]! : null;
 };
-export { kinDef as kinDefinition };

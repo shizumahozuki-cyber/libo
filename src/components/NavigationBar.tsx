@@ -25,10 +25,10 @@ export function NavigationBar({ badges }: { badges?: Partial<Record<(typeof TABS
             <Link key={href} href={href} aria-current={active ? "page" : undefined} className="relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl">
               {active && <motion.span layoutId="nav-active" className="absolute inset-0 rounded-2xl bg-orange-soft" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
               <span className="relative">
-                <Icon className={cn("size-[22px] transition-colors", active ? "text-orange-deep" : "text-ink-soft")} strokeWidth={active ? 2.6 : 2} aria-hidden />
+                <Icon className={cn("size-[22px] transition-colors", active ? "text-orange-ink" : "text-ink-soft")} strokeWidth={active ? 2.6 : 2} aria-hidden />
                 {count ? <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-coral px-1 text-[10px] font-bold text-white ring-2 ring-white">{count}</span> : null}
               </span>
-              <span className={cn("relative text-[11px] font-semibold", active ? "text-orange-deep" : "text-ink-soft")}>{label}</span>
+              <span className={cn("relative text-[11px] font-semibold", active ? "text-orange-ink" : "text-ink-soft")}>{label}</span>
             </Link>
           );
         })}

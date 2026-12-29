@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyKinXp, computeAbilityBonus, DEFAULT_GAME_CONFIG, isSpeciesObtainable, kinAbilitySchema, kinLevelForXp, kinXpRequiredForLevel, stageForLevel } from "@/lib/game";
+import { applyKinXp, computeAbilityBonus, DEFAULT_GAME_CONFIG, isSpeciesObtainable, kinAbilitySchema, kinLevelForXp, kinXpRequiredForLevel, stageForLevel, visitsToKinLevel } from "@/lib/game";
 
 const cfg = DEFAULT_GAME_CONFIG.kin;
 const stages = [
@@ -79,5 +79,20 @@ describe("Kin abilities", () => {
     const now = new Date("2026-11-28T00:00:00Z");
     expect(isSpeciesObtainable({ isActive: true, availableFrom: new Date("2026-12-01"), availableTo: null }, now)).toBe(false);
     expect(isSpeciesObtainable({ isActive: true, availableFrom: null, availableTo: new Date("2026-12-31") }, now)).toBe(true);
+  });
+});
+
+describe("visitsToKinLevel", () => {
+  it("counts visits the way owners think about rewards", () => {
+    expect([1, 2, 5, 10, 20].map((l) => visitsToKinLevel(l))).toEqual([1, 1, 4, 11, 25]);
+  });
+  it("agrees with levelling up one visit at a time", () => {
+    const cfg = DEFAULT_GAME_CONFIG.kin;
+    for (let level = 2; level <= 10; level++) {
+      const visits = visitsToKinLevel(level);
+      const xpAfter = (n: number) => cfg.xpFirstVisit + (n - 1) * cfg.xpPerVisit;
+      expect(kinLevelForXp(xpAfter(visits), 10, cfg)).toBeGreaterThanOrEqual(level);
+      if (visits > 1) expect(kinLevelForXp(xpAfter(visits - 1), 10, cfg)).toBeLessThan(level);
+    }
   });
 });

@@ -30,7 +30,7 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field({ l
           {...rest}
         />
       </div>
-      {error ? <p id={`${fid}-err`} className="mt-1.5 text-sm font-medium text-danger">{error}</p> : hint ? <p id={`${fid}-hint`} className="t-caption mt-1.5">{hint}</p> : null}
+      {error ? <p id={`${fid}-err`} className="mt-1.5 text-sm font-medium text-danger-ink">{error}</p> : hint ? <p id={`${fid}-hint`} className="t-caption mt-1.5">{hint}</p> : null}
     </div>
   );
 });
@@ -41,7 +41,7 @@ export function TextArea({ label, error, className, ...rest }: React.TextareaHTM
     <div className={className}>
       <label htmlFor={id} className="mb-1.5 block text-sm font-semibold">{label}</label>
       <textarea id={id} aria-invalid={Boolean(error) || undefined} className={cn("min-h-24 w-full rounded-2xl border-2 bg-white px-4 py-3 text-[15px] outline-none focus:border-orange focus:ring-4 focus:ring-orange/15", error ? "border-danger" : "border-line")} {...rest} />
-      {error && <p className="mt-1.5 text-sm font-medium text-danger">{error}</p>}
+      {error && <p className="mt-1.5 text-sm font-medium text-danger-ink">{error}</p>}
     </div>
   );
 }

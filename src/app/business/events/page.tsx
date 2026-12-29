@@ -28,7 +28,7 @@ function Inner({ b }: { b: ManageDTO }) {
       <div className="space-y-3">
         {b.events.map((e) => (
           <Card key={e.id} className="flex items-center gap-3 p-4">
-            <span className="flex size-11 items-center justify-center rounded-xl bg-yellow-soft text-orange-deep"><CalendarDays className="size-5" /></span>
+            <span className="flex size-11 items-center justify-center rounded-xl bg-yellow-soft text-orange-ink"><CalendarDays className="size-5" /></span>
             <div className="flex-1"><p className="font-semibold">{e.name}</p><p className="t-caption">{formatEventDate(e.startsAt)} · {e._count.participations} going{e.capacity ? ` / ${e.capacity}` : ""}</p></div>
           </Card>
         ))}

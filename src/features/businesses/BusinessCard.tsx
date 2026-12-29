@@ -67,7 +67,7 @@ function Meta({ b }: { b: BusinessSummaryDTO }) {
         </span>
       )}
       {b.distanceM !== null && <span>{formatDistance(b.distanceM)}</span>}
-      {b.isOpenNow ? <span className="text-teal-deep">Open</span> : <span className="text-ink-faint">Closed</span>}
+      {b.isOpenNow ? <span className="text-teal-ink">Open</span> : <span className="text-ink-faint">Closed</span>}
       {b.rewardTitle && <Gift className="size-3.5 text-coral" aria-label="Has rewards" />}
       {b.hasQuest && <ScrollText className="size-3.5 text-purple" aria-label="Has quests" />}
       {b.hasEvent && <CalendarDays className="size-3.5 text-orange" aria-label="Has events" />}

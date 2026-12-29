@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Gift, LocateFixed, Ruler, Search, Sparkles, Star, ScrollText, Clock, Wand2, X, MapPinOff } from "lucide-react";
+import { Bell, Gift, LocateFixed, Ruler, Search, Sparkles, Star, ScanLine, ScrollText, Clock, Wand2, X, MapPinOff } from "lucide-react";
 import { api, qs } from "@/lib/api";
 import { useGeolocation } from "@/features/location/useGeolocation";
 import { useLocationStore } from "@/features/location/store";
@@ -131,6 +131,7 @@ export function MapScreen() {
             <Wand2 className="size-3.5" aria-hidden /> Demo location <X className="size-3.5" aria-label="Stop simulating" />
           </button>
         )}
+        <Link href="/scan" aria-label="Scan to check in" title="Scan to check in" className="flex size-13 items-center justify-center rounded-full bg-orange text-dark shadow-lift transition active:scale-95"><ScanLine className="size-6" aria-hidden /></Link>
         <IconButton label="Center on my location" onClick={locate} className="size-13 shadow-lift">
           {permission === "denied" ? <MapPinOff className="size-5 text-ink-soft" /> : <LocateFixed className="size-5 text-purple" />}
         </IconButton>

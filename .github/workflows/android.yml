@@ -42,6 +42,15 @@ jobs:
           npx playwright install --with-deps chromium
           npm run test:prototype
 
+      - name: Keep pictures of what went wrong
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: what-went-wrong
+          path: test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Build the app file
         run: |
           npm run proto:apk

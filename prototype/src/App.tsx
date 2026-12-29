@@ -1,5 +1,5 @@
 import { Suspense, lazy, useMemo } from "react";
-import { Navigate, Outlet, Route, Routes, useParams } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { Providers } from "@/lib/providers";
 import { AppChrome } from "@/components/AppChrome";
 import { BusinessShell } from "@/features/business/BusinessShell";
@@ -21,7 +21,9 @@ import PassportPage from "@/app/(app)/passport/page";
 import LeaderboardPage from "@/app/(app)/leaderboard/page";
 import NotificationsPage from "@/app/(app)/notifications/page";
 import SettingsPage from "@/app/(app)/settings/page";
-import { currentExplorer, getWorld } from "./mock/state";
+import { ScanScreen } from "@/features/scan/ScanScreen";
+import { ForBusiness } from "@/features/business/ForBusiness";
+import { currentExplorer, getWorld, save } from "./mock/state";
 import { PrototypeBadge } from "./PrototypeBadge";
 
 const Business = {
@@ -34,6 +36,11 @@ const Business = {
   Quests: lazy(() => import("@/app/business/quests/page")),
   Events: lazy(() => import("@/app/business/events/page")),
   Analytics: lazy(() => import("@/app/business/analytics/page")),
+  Report: lazy(() => import("@/app/business/report/page")),
+  Poster: lazy(() => import("@/app/business/poster/page")),
+  More: lazy(() => import("@/app/business/more/page")),
+  Help: lazy(() => import("@/app/business/help/page")),
+  SetUp: lazy(() => import("@/app/business/register/page")),
 };
 const AdminPage = lazy(() => import("@/app/admin/page"));
 
@@ -60,6 +67,11 @@ function AuthLayout() {
 
 /** Mirrors src/app/(app)/layout.tsx: signed-in, onboarded explorers only. */
 function ExplorerLayout() {
+  // "See it as a customer": in the demo the owner simply becomes Jade.
+  if (getWorld().session === "business") {
+    getWorld().session = "jade";
+    save();
+  }
   const x = currentExplorer();
   if (!x) return <Navigate to="/welcome" replace />;
   if (!x.profile.onboarded) return <Navigate to="/onboarding" replace />;
@@ -72,6 +84,12 @@ function ExplorerLayout() {
 
 function BusinessLayout() {
   const s = getWorld().session;
+  // "Put your place on the map" works from anywhere in the demo: whoever taps it becomes the demo owner.
+  if (useLocation().pathname === "/business/register" && s !== "business") {
+    getWorld().session = "business";
+    save();
+    return <Navigate to="/business/register" replace />;
+  }
   if (s !== "business" && s !== "admin") return <Navigate to="/welcome" replace />;
   return (
     <BusinessShell>
@@ -167,6 +185,7 @@ export function App() {
           <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/scan" element={<ScanScreen />} />
         </Route>
         <Route path="/business" element={<BusinessLayout />}>
           <Route index element={<Business.Dashboard />} />
@@ -178,8 +197,13 @@ export function App() {
           <Route path="quests" element={<Business.Quests />} />
           <Route path="events" element={<Business.Events />} />
           <Route path="analytics" element={<Business.Analytics />} />
-          <Route path="register" element={<Navigate to="/business" replace />} />
+          <Route path="report" element={<Business.Report />} />
+          <Route path="poster" element={<Business.Poster />} />
+          <Route path="more" element={<Business.More />} />
+          <Route path="help" element={<Business.Help />} />
+          <Route path="register" element={<Business.SetUp />} />
         </Route>
+        <Route path="/for-business" element={<ForBusiness start="/business/register" />} />
         <Route path="/admin" element={<AdminLayout />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -14,7 +14,7 @@ import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import sharp from "sharp";
 import { PrismaClient, type Prisma } from "@prisma/client";
-import { BADGES, BUSINESSES, CATEGORIES, CITIES, EVENTS, EXPLORERS, KINS, QUESTS, REVIEWS, REWARDS } from "./seed-data/content";
+import { BADGES, BUSINESSES, CATEGORIES, CITIES, EVENTS, EXPLORERS, KINS, MOONLIGHT_CROWD, QUESTS, REVIEWS, REWARDS } from "./seed-data/content";
 import { logoSvg, sceneSvg, type SceneKind } from "./seed-data/scenes";
 import { performCheckin } from "../src/server/services/checkin.service";
 import { claimQuest } from "../src/server/services/quest.service";
@@ -62,7 +62,9 @@ async function writeImage(key: string, svg: string, thumb = true) {
  * recomputed from their remaining ledger so projections never drift.
  */
 async function clearDemo() {
-  const ids = (await db.business.findMany({ where: { isDemo: true }, select: { id: true } })).map((b) => b.id);
+  // Includes places someone set up while signed in as a demo owner.
+  const demoPlaces: Prisma.BusinessWhereInput = { OR: [{ isDemo: true }, { owner: { isDemo: true } }] };
+  const ids = (await db.business.findMany({ where: demoPlaces, select: { id: true } })).map((b) => b.id);
   const speciesIds = (await db.kinSpecies.findMany({ where: { OR: [{ slug: { in: KINS.map((k) => k.key) } }, { businessId: { in: ids } }] }, select: { id: true } })).map((k) => k.id);
   const demoUserIds = (await db.user.findMany({ where: { isDemo: true }, select: { id: true } })).map((u) => u.id);
   const touched = { OR: [{ businessId: { in: ids } }, { userId: { in: demoUserIds } }] };
@@ -79,7 +81,7 @@ async function clearDemo() {
   await db.quest.deleteMany({ where: { slug: { in: QUESTS.map((q) => q.slug) } } });
   await db.reward.deleteMany({ where: { businessId: { in: ids } } });
   await db.kinSpecies.deleteMany({ where: { id: { in: speciesIds } } });
-  await db.business.deleteMany({ where: { isDemo: true } });
+  await db.business.deleteMany({ where: demoPlaces });
   await db.auditLog.deleteMany({ where: { actorId: { in: demoUserIds } } });
   await db.user.deleteMany({ where: { isDemo: true } });
   await db.devMail.deleteMany({});
@@ -157,7 +159,7 @@ async function main() {
         slug: b.slug, name: b.name, legalName: `${b.name} Inc. (demo)`, tagline: b.tagline, description: b.description, status: "VERIFIED",
         ownerId: owner.id, categoryId: categories.get(b.category)!.id, cityId: city.id, neighborhoodId: hood?.id,
         phone: b.phone, website: b.website ?? null, socialLinks: b.instagram ? { instagram: b.instagram } : {},
-        tags: b.tags, cuisine: b.cuisine ?? [], priceLevel: b.priceLevel, checkinSecret: randomBytes(24).toString("base64url"),
+        tags: b.tags, cuisine: b.cuisine ?? [], priceLevel: b.priceLevel, avgSpendCents: b.owner === "moonlight" ? 15_000 : null, checkinSecret: randomBytes(24).toString("base64url"),
         isDemo: true, verifiedAt: publishedAt, publishedAt, createdAt: publishedAt,
         locations: { create: { address: b.address, lat: b.lat, lng: b.lng, isPrimary: true, radiusM: b.prop === "stalls" || b.prop === "arches" ? 150 : 80 } },
         staff: { create: { userId: owner.id, role: "OWNER" } },
@@ -200,7 +202,7 @@ async function main() {
   const rewards = new Map<string, string>();
   for (const r of REWARDS) {
     const row = await db.reward.create({
-      data: { businessId: biz.get(r.business)!.id, kinSpeciesId: r.kin ? species.get(r.kin) : null, resetsKin: r.resetsKin ?? false, title: r.title, description: r.description, terms: r.terms, requirement: r.requirement, inventory: r.inventory, validityDays: r.validityDays, createdAt: new Date(NOW.getTime() - 60 * 86_400_000) },
+      data: { businessId: biz.get(r.business)!.id, kinSpeciesId: r.kin ? species.get(r.kin) : null, resetsKin: r.resetsKin ?? false, title: r.title, description: r.description, terms: r.terms, requirement: r.requirement, inventory: r.inventory, validityDays: r.validityDays, costCents: r.costCents, createdAt: new Date(NOW.getTime() - 60 * 86_400_000) },
     });
     rewards.set(r.key, row.id);
   }
@@ -305,6 +307,37 @@ async function main() {
       plan.push({ slug, when });
     }
     for (const v of plan.sort((a, b) => a.when.getTime() - b.when.getTime())) await visit(u.id, v);
+  }
+
+  // Moonlight's crowd: eight weeks of visits, a few refused attempts, and rewards used along the way.
+  const moonlight = biz.get("moonlight-cafe")!;
+  const today = new Date(NOW.getTime() + MANILA_OFFSET_H * 3_600_000);
+  const sinceMonday = (today.getUTCDay() + 6) % 7;
+  for (const [i, c] of MOONLIGHT_CROWD.entries()) {
+    const u = await mkUser(`${c.name.toLowerCase()}@crowd.demo.libo.app`, "USER", `${c.name.toLowerCase()}_${10 + i}`, c.name, { interests: ["coffee"], cityId: cities.get("daet")!.id });
+    let n = 0;
+    for (let week = c.since; week >= (c.last ?? 0); week--) {
+      for (const day of [...c.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))) {
+        const daysAgo = sinceMonday + week * 7 - ((day + 6) % 7);
+        const when = at(daysAgo, 8 + ((i * 5 + day * 3 + week) % 13), (i * 17 + week * 11) % 60);
+        if (when.getTime() > NOW.getTime() - 20 * 60_000) continue; // not in the future
+        if (c.skip && ++n % c.skip === 0) continue;
+        await visit(u.id, { slug: "moonlight-cafe", when });
+        // Regulars use what they earn on their next visit; about half remember the small one.
+        const earned = await db.userReward.findMany({ where: { userId: u.id, status: "UNLOCKED", unlockedAt: { lt: when } }, include: { reward: true } });
+        for (const e of earned) {
+          if (!e.reward.resetsKin && i % 2) continue;
+          const red = await startRedemption(u.id, e.id, new Date(when.getTime() + 5 * 60_000));
+          await verifyRedemption(ownerSession, moonlight.id, { code: red.code }, new Date(when.getTime() + 6 * 60_000));
+        }
+      }
+    }
+    // Some people try from home. LIBO says no, and the owner hears about it in the weekly report.
+    if (i % 4 === 1) {
+      const when = at(sinceMonday + (i % 3) * 7 - 2 + 7, 21, i);
+      resetRateLimits();
+      await performCheckin(u.id, { businessId: moonlight.id, position: { lat: moonlight.lat + 0.012, lng: moonlight.lng - 0.02, accuracyM: 14 } }, when);
+    }
   }
 
   // ── Reviews ──

@@ -21,7 +21,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CONTEXT = box(121.4, 13.1, 124.3, 15.3)  # coastline only, so the province is not floating in space
 
 read = lambda n: [json.loads(l) for l in open(f"{src}/{n}.ndjson")]
-name = lambda f: ((f["properties"].get("names") or {}).get("primary") or "").strip()
+# Spelling mistakes in the public data. Worth fixing at the source too: https://www.openstreetmap.org
+TYPOS = {"Magallanes Ilaod Streef": "Magallanes Ilaod Street"}
+def name(f):
+    n = ((f["properties"].get("names") or {}).get("primary") or "").strip()
+    return TYPOS.get(n, n)
 PROVINCE = "Camarines Norte"
 # Streets and detail stop at the province line; neighbours are drawn as plain, paler land.
 province = unary_union([make_valid(shape(f["geometry"])) for f in read("division_area") if f["properties"]["subtype"] == "county" and f["properties"]["class"] == "land" and name(f) == PROVINCE])

@@ -10,14 +10,18 @@ import { useMeta } from "@/hooks/queries";
 import { useCheckin } from "./useCheckin";
 import type { BusinessDetailDTO } from "@/types/dto";
 import type { CheckinFailure } from "@/types/checkin";
+import { CodeScanner } from "@/features/scan/CodeScanner";
+import { readScan } from "@/lib/scan";
+import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 
-export function CheckinSheet({ business, open, onClose }: { business: BusinessDetailDTO; open: boolean; onClose: () => void }) {
+export function CheckinSheet({ business, open, onClose, scannedCode = null }: { business: BusinessDetailDTO; open: boolean; onClose: () => void; scannedCode?: string | null }) {
+  const t = useT();
   const { position, permission, request } = useGeolocation({ watch: open });
   const setSimulated = useLocationStore((s) => s.setSimulated);
   const meta = useMeta();
-  const [useCode, setUseCode] = useState(false);
-  const [code, setCode] = useState("");
+  const [useCode, setUseCode] = useState(Boolean(scannedCode));
+  const [code, setCode] = useState(scannedCode ?? "");
   const [failure, setFailure] = useState<CheckinFailure | null>(null);
   const [queued, setQueued] = useState(false);
   const checkin = useCheckin();
@@ -80,10 +84,21 @@ export function CheckinSheet({ business, open, onClose }: { business: BusinessDe
 
             {useCode ? (
               <div className="mt-4">
+                {!code && (
+                  <CodeScanner
+                    className="mb-4 aspect-[4/3]"
+                    hint={t("Hold the code inside the frame")}
+                    onText={(text) => {
+                      const s = readScan(text);
+                      if (s.kind === "checkin" && s.slug === business.slug) setCode(s.code);
+                      else if (s.kind === "code") setCode(s.code);
+                      else setFailure({ ok: false, code: "INVALID_CODE", status: "REJECTED", distanceM: null, message: s.kind === "checkin" ? t("That code belongs to another place.") : t("That isn't today's counter code. Ask the staff to show it.") });
+                    }}
+                  />
+                )}
                 <label htmlFor="checkin-code" className="mb-1.5 block text-sm font-semibold">In-store code</label>
                 <input
                   id="checkin-code"
-                  autoFocus
                   inputMode="text"
                   autoCapitalize="characters"
                   maxLength={8}
@@ -97,11 +112,11 @@ export function CheckinSheet({ business, open, onClose }: { business: BusinessDe
             ) : null}
 
             {failure && (
-              <div role="alert" className="mt-4 rounded-2xl bg-danger-soft p-4 text-sm font-medium text-danger">
+              <div role="alert" className="mt-4 rounded-2xl bg-danger-soft p-4 text-sm font-medium text-danger-ink">
                 {failure.message}
               </div>
             )}
-            {checkin.error && <div role="alert" className="mt-4 rounded-2xl bg-danger-soft p-4 text-sm font-medium text-danger">{checkin.error.message}</div>}
+            {checkin.error && <div role="alert" className="mt-4 rounded-2xl bg-danger-soft p-4 text-sm font-medium text-danger-ink">{checkin.error.message}</div>}
 
             <Button className="mt-5" size="lg" block loading={checkin.isPending} onClick={submit} disabled={useCode && code.length < 6} icon={<MapPin className="size-5" aria-hidden />}>
               {useCode ? "Check in with code" : "Check in here"}
@@ -114,7 +129,7 @@ export function CheckinSheet({ business, open, onClose }: { business: BusinessDe
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-purple"
+                  className="text-purple-ink"
                   onClick={() => setSimulated({ lat: business.lat + 0.00012, lng: business.lng - 0.00009, label: business.name })}
                   icon={<Wand2 className="size-4" />}
                 >

@@ -10,6 +10,8 @@
   --color-orange: #ff7a24;
   --color-orange-deep: #e0600c;
   --color-orange-soft: #ffe3cc;
+  /* Orange for words: readable on white, cream and orange-soft (4.9:1 and up). */
+  --color-orange-ink: #a84200;
   --color-coral: #ff6b4a;
   --color-cream: #fff7e8;
   --color-cream-deep: #fbe9cc;
@@ -17,21 +19,26 @@
   --color-teal: #43b7a5;
   --color-teal-deep: #2f9483;
   --color-teal-soft: #d8f2ed;
+  /* Teal for words. */
+  --color-teal-ink: #1f7364;
   --color-yellow: #ffc857;
   --color-yellow-soft: #fff0c7;
   --color-purple: #8b6cff;
   --color-purple-soft: #e9e3ff;
+  /* Purple for words. */
+  --color-purple-ink: #5a3fd0;
   --color-white: #ffffff;
 
   /* Semantic */
   --color-ink: #291d25;
   --color-ink-soft: #6e5d66;
-  --color-ink-faint: #a3949b;
+  --color-ink-faint: #7a6972;
   --color-line: #efe3d1;
   --color-surface: #ffffff;
   --color-surface-2: #fff3e0;
   --color-danger: #e5484d;
   --color-danger-soft: #fde4e4;
+  --color-danger-ink: #b8262c;
   --color-success: #2f9483;
 
   /* Charts — validated categorical pair (dataviz validator: all checks pass on white) */
@@ -81,6 +88,10 @@
   @keyframes pulse-ring {
     0% { transform: scale(0.8); opacity: 0.7; }
     100% { transform: scale(2.2); opacity: 0; }
+  }
+  @keyframes scan-line {
+    0%, 100% { transform: translateY(-90px); opacity: 0.35; }
+    50% { transform: translateY(90px); opacity: 1; }
   }
   @keyframes shimmer {
     from { background-position: -400px 0; }

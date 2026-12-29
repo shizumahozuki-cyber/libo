@@ -18,6 +18,7 @@ import {
   computeAbilityBonus,
   computeCheckinXp,
   describeRequirement,
+  describeRequirementShort,
   displayStreak,
   evaluateCheckin,
   explorerTitle,
@@ -44,13 +45,18 @@ import {
   type RarityName,
   type RewardRequirement,
 } from "@/lib/game";
-import { BADGES, KINS } from "../../../prisma/seed-data/content";
-import type { BusinessDetailDTO, BusinessSummaryDTO, MeDTO } from "@/types/dto";
+import { BADGES, type DemoKin } from "../../../prisma/seed-data/content";
+import { visitsToKinLevel } from "@/lib/game/kin";
+import { getTemplate } from "@/lib/kin-templates";
+import type { MetaDTO } from "@/hooks/queries";
+import type { ManageDTO } from "@/features/business/types";
+import type { BusinessDetailDTO, BusinessSummaryDTO, KinSpeciesDTO, MeDTO, RewardDTO } from "@/types/dto";
 import type { CheckinResult, CheckinSuccess } from "@/types/checkin";
 import {
-  MOONLIGHT_SLUG, bizById, bizBySlug, currentExplorer, getWorld, kinDefForBusiness, newExplorer, questDefs, rewardDefs, save, snap, speciesDTO, uid,
+  allPlaces, allSpecies, bizById, bizBySlug, currentExplorer, getWorld, kinDef, kinDefForBusiness, manageOf, newExplorer, questDefs, rewardDefs, rewardIsLive, save, snap, speciesDTO, uid,
   type Ent, type Explorer, type KinState, type Notif,
 } from "./state";
+import { weekReport } from "./report";
 
 type Res = { status: number; body: unknown };
 const ok = (body: unknown, status = 200): Res => ({ status, body });
@@ -84,12 +90,21 @@ function summary(b: BusinessSummaryDTO, x: Explorer | null, o: { lat: number; ln
     ...b,
     visited: visitedIds(x).has(b.id),
     distanceM: o ? Math.round(haversineM(o, b)) : null,
-    isOpenNow: detail ? isOpenAt(detail.hours, new Date(), TZ) : b.isOpenNow,
+    isOpenNow: detail?.hours.length ? isOpenAt(detail.hours, new Date(), TZ) : b.isOpenNow,
+    ...ownerChanges(b),
   };
 }
 
+/** A place's card follows its owner: new name, new photo, reward added or paused. */
+function ownerChanges(b: BusinessSummaryDTO): Partial<BusinessSummaryDTO> {
+  const m = manageOf(b.id);
+  if (!m) return {};
+  const cover = m.media.find((x) => x.kind === "COVER");
+  return { name: m.name, tagline: m.tagline, coverUrl: cover?.url ?? null, thumbUrl: cover?.thumbnailUrl ?? cover?.url ?? null, rewardTitle: rewardDefs().find((r) => r.def.business === b.slug && rewardIsLive(r))?.dto.title ?? null };
+}
+
 function kinProgress(k: KinState, x: Explorer) {
-  const def = KINS.find((d) => d.key === k.slug)!;
+  const def = kinDef(k.slug);
   const p = kinLevelProgress(k.xp, k.level, def.maxLevel, CFG.kin);
   return { id: k.id, level: k.level, xp: k.xp, stage: k.stage, cycle: k.cycle, status: k.status, visits: k.visits, ratio: p.ratio, xpToNext: p.xpToNext, isActiveCompanion: x.activeKinSlug === k.slug, obtainedAt: k.obtainedAt };
 }
@@ -104,7 +119,7 @@ function stats(x: Explorer): ExplorerStats {
     checkins: verified.length,
     distinctBusinesses: distinct.length,
     categoryVisits,
-    kinRarities: Object.keys(x.kins).map((s) => KINS.find((k) => k.key === s)!.rarity as RarityName),
+    kinRarities: Object.keys(x.kins).map((s) => kinDef(s).rarity as RarityName),
     kinCycles: Object.values(x.cycles).reduce((n, c) => n + c.length, 0),
     rewardsRedeemed: x.ents.filter((e) => e.status === "REDEEMED").length,
     hiddenGems: new Set(verified.filter((v) => v.flags.includes("hidden_gem")).map((v) => v.businessId)).size,
@@ -129,7 +144,7 @@ function evaluateBadges(x: Explorer) {
   return earned;
 }
 
-function eligibilityCtx(x: Explorer, def: (typeof rewardDefs)[number]["def"]) {
+function eligibilityCtx(x: Explorer, def: ReturnType<typeof rewardDefs>[number]["def"]) {
   const kin = def.kin ? x.kins[def.kin] : undefined;
   const bizId = bizBySlug(def.business)!.id;
   return {
@@ -142,16 +157,12 @@ function eligibilityCtx(x: Explorer, def: (typeof rewardDefs)[number]["def"]) {
   };
 }
 
-function remaining(rewardId: string) {
-  const dto = rewardDefs.find((r) => r.dto.id === rewardId)?.dto;
-  return dto?.remaining ?? null;
-}
-
 function unlockRewards(x: Explorer, bizSlug?: string) {
   const unlocked: { userRewardId: string; rewardId: string; title: string; businessName: string | null }[] = [];
-  for (const { def, dto } of rewardDefs) {
+  for (const row of rewardDefs()) {
+    const { def, dto } = row;
     if (bizSlug && def.business !== bizSlug) continue;
-    if (remaining(dto.id) === 0) continue;
+    if (dto.remaining === 0 || !rewardIsLive(row)) continue;
     const kin = def.kin ? x.kins[def.kin] : undefined;
     if (def.resetsKin && !kin) continue;
     const cycle = def.resetsKin ? kin!.cycle : 0;
@@ -163,6 +174,18 @@ function unlockRewards(x: Explorer, bizSlug?: string) {
     notify(x, { type: "REWARD_UNLOCKED", title: "Reward unlocked!", body: `${dto.title} at ${dto.business?.name}`, href: "/rewards" });
   }
   return unlocked;
+}
+
+/** What a reward code tells another phone in a two-phone demo. The real app looks codes up on the server instead. */
+interface Pass { p: string; t: string; n: string; e: number; k: string | null; c: number }
+const writePass = (v: Pass) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(v)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function readPass(s: string): Pass | null {
+  try {
+    const v = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)))) as Pass;
+    return typeof v.p === "string" && typeof v.t === "string" && typeof v.n === "string" && typeof v.e === "number" ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Rotating in-store code (prototype: deterministic hash, not a secret). */
@@ -217,13 +240,14 @@ function businessDetail(slugOrId: string, x: Explorer | null, o: { lat: number; 
     const k = kd ? x.kins[kd.key] : undefined;
     me = { visits: here.length, saved: x.saved.includes(b.id), lastCheckInAt: last ? new Date(last.at).toISOString() : null, cooldownEndsAt: cooldownEnds > Date.now() ? new Date(cooldownEnds).toISOString() : null, kin: k ? kinProgress(k, x) : null };
   }
-  const managed = b.slug === MOONLIGHT_SLUG ? (getWorld().manage as unknown as { name: string; tagline: string | null; description: string }) : null;
+  const managed = manageOf(b.id);
   return {
     ...b,
     ...base,
-    ...(managed ? { name: managed.name, tagline: managed.tagline, description: managed.description } : {}),
+    // What the owner changed on this phone shows up for customers straight away.
+    ...(managed ? { name: managed.name, tagline: managed.tagline, description: managed.description, hours: managed.hours, phone: managed.phone, media: managed.media.map((x) => ({ width: null, height: null, ...x })) as BusinessDetailDTO["media"] } : {}),
     events: b.events.map((e) => ({ ...e, going: e.going + (x?.rsvps.includes(e.id) ? 1 : 0) })),
-    rewards: b.rewards.map((r) => r),
+    rewards: rewardDefs().filter((r) => r.def.business === b.slug && rewardIsLive(r)).map((r) => r.dto),
     me,
   };
 }
@@ -249,6 +273,10 @@ function performCheckin(x: Explorer, body: { businessId: string; position: { lat
     },
     CFG.checkin,
   );
+  if (!decision.ok) {
+    getWorld().refused.push({ placeId: b.id, reason: decision.code, at: now.getTime() });
+    save();
+  }
   if (!decision.ok) return { ok: false, code: decision.code, message: decision.message, status: decision.status, distanceM: decision.distanceM };
 
   const isFirstVisit = here.length === 0;
@@ -305,7 +333,7 @@ function performCheckin(x: Explorer, body: { businessId: string; position: { lat
   // Buddy ability (bounded by per-visit and daily caps)
   if (decision.xpEligible && x.activeKinSlug) {
     const buddy = x.kins[x.activeKinSlug]!;
-    const ability = KINS.find((k) => k.key === buddy.slug)!.ability;
+    const ability = kinDef(buddy.slug).ability;
     const today = x.ledger.filter((l) => l.source === "KIN_ABILITY" && new Date(l.at).getTime() >= dayStart).reduce((s, l) => s + l.amount, 0);
     const bonus = computeAbilityBonus(ability, { baseXp: sumXp(awards), categorySlug: b.category.slug, isFirstVisit, collectedNewKin: collected, stage: buddyStageBefore, abilityXpToday: today }, CFG.kin);
     if (bonus > 0) awards.push({ source: "KIN_ABILITY", amount: bonus, reason: `${ability.name} · ${speciesDTO(buddy.slug).name}` });
@@ -371,7 +399,7 @@ function questsView(x: Explorer) {
 }
 
 function entDTO(e: Ent) {
-  const reward = rewardDefs.find((r) => r.dto.id === e.rewardId)!.dto;
+  const reward = rewardDefs().find((r) => r.dto.id === e.rewardId)!.dto;
   return { ...e, reward };
 }
 
@@ -379,8 +407,10 @@ function rewardsView(x: Explorer) {
   const now = Date.now();
   for (const e of x.ents) if (e.status === "UNLOCKED" && e.expiresAt && new Date(e.expiresAt).getTime() < now) e.status = "EXPIRED";
   const visitedBiz = visitedIds(x);
-  const locked = rewardDefs
-    .filter(({ def, dto }) => {
+  const locked = rewardDefs()
+    .filter((row) => {
+      const { def, dto } = row;
+      if (!rewardIsLive(row)) return false;
       const bizId = bizBySlug(def.business)!.id;
       if (!(visitedBiz.has(bizId) || (def.kin && x.kins[def.kin]))) return false;
       const cycle = def.resetsKin && def.kin ? (x.kins[def.kin]?.cycle ?? 0) : 0;
@@ -538,7 +568,13 @@ on("GET", "/api/leaderboards", (_m, q) => {
 on("GET", "/api/explore", (_m, q) => {
   const x = currentExplorer();
   const o = origin(q);
-  return ok({ sections: snap.explore.sections.map((s) => ({ ...s, items: s.items.map((b) => summary(b, x, o)) })), weekend: snap.explore.weekend });
+  const own = getWorld().places.map((p) => p.detail);
+  // Places set up on this phone lead "New", and take their spot by distance in "Near You".
+  const items = (s: { key: string; items: BusinessSummaryDTO[] }) => {
+    const all = (s.key === "new" || s.key === "near" ? [...own, ...s.items] : s.items).map((b) => summary(b, x, o));
+    return s.key === "near" && o ? all.sort((a, b) => a.distanceM! - b.distanceM!) : all;
+  };
+  return ok({ sections: snap.explore.sections.map((s) => ({ ...s, items: items(s) })), weekend: snap.explore.weekend });
 });
 on("GET", "/api/businesses/nearby", (_m, q) => {
   const x = currentExplorer();
@@ -547,7 +583,7 @@ on("GET", "/api/businesses/nearby", (_m, q) => {
   const radius = Number(q.get("radius") ?? 5000);
   const cats = (q.get("categories") ?? "").split(",").filter(Boolean);
   const flag = (k: string) => q.get(k) === "true" || q.get(k) === "1";
-  const items = snap.nearbyAll
+  const items = allPlaces()
     .map((b) => summary(b, x, o))
     .filter((b) => (b.distanceM ?? 0) <= radius)
     .filter((b) => (!cats.length || cats.includes(b.category.slug)) && (!flag("openNow") || b.isOpenNow) && (!flag("rewards") || b.rewardTitle) && (!flag("quests") || b.hasQuest) && (!flag("isNew") || b.isNew) && (!flag("rareKins") || (b.kin && RARITY_ORDER[b.kin.rarity] >= RARITY_ORDER.RARE)))
@@ -565,7 +601,7 @@ on("GET", "/api/businesses/search", (_m, q) => {
   const place = text.match(/\s(?:in|at)\s+([a-z\s]+?)\s*$/)?.[1]?.trim() ?? null;
   if (place) text = text.replace(/\s(?:in|at)\s+[a-z\s]+$/, " ");
   const words = text.split(/\s+/).filter(Boolean).map((w) => SYN[w] ?? w);
-  const results = snap.nearbyAll
+  const results = allPlaces()
     .map((b) => summary(b, x, o))
     .filter((b) => {
       const d = bizBySlug(b.slug)!;
@@ -593,7 +629,7 @@ on("GET", "/api/search/suggest", (_m, q) => {
     { kind: "query", label: "Things to do", query: "things to do" },
   ];
   if (p.length < 2) return ok({ suggestions: defaults });
-  return ok({ suggestions: snap.nearbyAll.filter((b) => b.name.toLowerCase().includes(p)).slice(0, 6).map((b) => ({ kind: "place", label: b.name, href: `/place/${b.slug}` })) });
+  return ok({ suggestions: allPlaces().filter((b) => b.name.toLowerCase().includes(p)).slice(0, 6).map((b) => ({ kind: "place", label: b.name, href: `/place/${b.slug}` })) });
 });
 on("GET", "/api/businesses/:id", (m, q) => {
   const d = businessDetail(m[1]!, currentExplorer(), origin(q));
@@ -629,8 +665,8 @@ on("POST", "/api/checkins", (_m, _q, body) => {
 on("GET", "/api/kins", () => {
   const x = requireExplorer();
   if (isRes(x)) return x;
-  const entries = snap.kins.entries
-    .map((e) => ({ species: e.species, owned: x.kins[e.species.slug] ? kinProgress(x.kins[e.species.slug]!, x) : null }))
+  const entries = allSpecies()
+    .map((species) => ({ species, owned: x.kins[species.slug] ? kinProgress(x.kins[species.slug]!, x) : null }))
     .sort((a, b) => Number(Boolean(b.owned)) - Number(Boolean(a.owned)) || RARITY_ORDER[a.species.rarity] - RARITY_ORDER[b.species.rarity]);
   return ok({ entries, owned: Object.keys(x.kins).length, total: entries.length });
 });
@@ -646,7 +682,7 @@ on("GET", "/api/kins/:id", (m) => {
     progress: kinProgress(k, x),
     evolutionRecord: [...(x.cycles[k.slug] ?? [])].reverse(),
     visits: x.visits.filter((v) => v.businessId === bizId).slice(-15).reverse().map((v) => ({ id: v.id, at: new Date(v.at).toISOString(), kinXp: v.kinXp, business: { name: species.business!.name, slug: species.business!.slug } })),
-    rewards: rewardDefs.filter((r) => r.def.kin === k.slug).map((r) => r.dto),
+    rewards: rewardDefs().filter((r) => r.def.kin === k.slug && rewardIsLive(r)).map((r) => r.dto),
   });
 });
 on("POST", "/api/kins/:id/activate", (m) => {
@@ -708,7 +744,9 @@ on("POST", "/api/rewards/:id/redeem", async (m) => {
   x.reds.push(red);
   save();
   const dto = entDTO(ent).reward;
-  const qrSvg = await QRCode.toString(`libo://redeem/${red.id}`, { type: "svg", margin: 1, color: { dark: "#291D25", light: "#FFFFFF" } });
+  const kin = dto.resetsKin && dto.kin ? { k: dto.kin.name, c: ent.cycle + 1 } : { k: null, c: 0 };
+  const pass = writePass({ p: dto.business?.slug ?? "", t: dto.title, n: x.profile.displayName, e: red.expiresAt, ...kin });
+  const qrSvg = await QRCode.toString(`libo://redeem/${red.id}.${pass}`, { type: "svg", margin: 1, color: { dark: "#291D25", light: "#FFFFFF" } });
   return ok({ redemptionId: red.id, code, expiresAt: new Date(red.expiresAt).toISOString(), qrSvg, rewardTitle: dto.title, businessName: dto.business?.name ?? null }, 201);
 });
 on("GET", "/api/redemptions/:id", (m) => {
@@ -719,116 +757,215 @@ on("GET", "/api/redemptions/:id", (m) => {
   return ok({ status: r.status === "PENDING" && r.expiresAt < Date.now() ? "EXPIRED" : r.status, verifiedAt: r.verifiedAt ?? null });
 });
 
-// Business (demo: Moonlight Café only)
+// Business: Moonlight Café, plus any place set up on this phone
 const isBusiness = () => getWorld().session === "business" || getWorld().session === "admin";
 const notStaff = () => fail(403, "FORBIDDEN", "You don't have access to that.");
-on("GET", "/api/businesses", () => (isBusiness() ? ok(snap.myBusinesses) : ok({ businesses: [] })));
-on("POST", "/api/businesses", () => fail(422, "INVALID", "Registering new businesses isn't available in the prototype."));
-on("GET", "/api/businesses/:id/manage", () => (isBusiness() ? ok(getWorld().manage) : notStaff()));
-on("GET", "/api/businesses/:id/analytics", (_m, q) => (isBusiness() ? ok(snap.analytics[q.get("days") ?? "30"] ?? snap.analytics["30"]) : notStaff()));
-on("GET", "/api/businesses/:id/redemptions", () => (isBusiness() ? ok({ items: getWorld().bizRedemptions }) : notStaff()));
-on("GET", "/api/businesses/:id/checkin-code", async (m) => {
-  if (!isBusiness()) return notStaff();
-  const b = bizById(m[1]!) ?? bizBySlug(MOONLIGHT_SLUG)!;
-  const w = codeWindow();
-  const code = checkinCode(b.id, w);
-  const qrSvg = await QRCode.toString(`libo://checkin/${b.slug}?c=${code}`, { type: "svg", margin: 1, color: { dark: "#291D25", light: "#FFFFFF" } });
-  return ok({ code, expiresAt: new Date((w + 1) * CFG.checkin.qrWindowSeconds * 1000).toISOString(), qrSvg, name: b.name });
+/** Runs `h` with the owner's record of the place in the address, or says no. */
+const forOwner = (h: (place: ManageDTO, m: RegExpMatchArray, q: URLSearchParams, body: Body, form?: FormData) => Res | Promise<Res>): Handler => (m, q, body, form) => {
+  const place = isBusiness() ? manageOf(m[1]!) : undefined;
+  return place ? h(place, m, q, body, form) : notStaff();
+};
+const asDTO = (r: ManageDTO["rewards"][number], place: BusinessDetailDTO, kin: DemoKin | null): RewardDTO => ({
+  id: r.id, title: r.title, description: r.description, terms: r.terms, requirement: describeRequirementShort(r.requirement as RewardRequirement), imageUrl: null, expiresAt: null, remaining: r.inventory === null ? null : r.inventory - r.redeemedCount,
+  business: { id: place.id, slug: place.slug, name: place.name }, kin: r.requirement.type === "kin_level" && kin ? { slug: kin.key, name: kin.name } : null, resetsKin: r.resetsKin,
 });
-on("POST", "/api/businesses/:id/redemptions/verify", (_m, _q, body) => {
+function addReward(placeId: string, input: { title: string; description: string; terms: string; requirement: { type: string; level?: number; count?: number }; inventory: number | null; costCents?: number | null; validityDays: number | null }) {
+  const place = bizById(placeId)!;
+  const kin = kinDefForBusiness(place.slug);
+  const row: ManageDTO["rewards"][number] = { id: uid(), title: input.title, description: input.description, terms: input.terms, requirement: input.requirement, inventory: input.inventory, costCents: input.costCents ?? null, redeemedCount: 0, isActive: true, resetsKin: input.requirement.type === "kin_level" && (input.requirement.level ?? 0) >= (kin?.maxLevel ?? 10), expiresAt: null };
+  manageOf(placeId)!.rewards.unshift(row);
+  getWorld().rewards.push({
+    def: { key: row.id, business: place.slug, title: row.title, description: row.description, terms: row.terms, requirement: row.requirement as RewardRequirement, kin: row.requirement.type === "kin_level" ? kin?.key : undefined, resetsKin: row.resetsKin, inventory: row.inventory, validityDays: input.validityDays },
+    dto: asDTO(row, place, kin),
+  });
+}
+
+on("GET", "/api/businesses", () => (isBusiness() ? ok({ businesses: [...snap.myBusinesses.businesses, ...getWorld().places.map(({ manage: p }) => ({ id: p.id, slug: p.slug, name: p.name, status: p.status, publishedAt: p.publishedAt }))] }) : ok({ businesses: [] })));
+
+/** "Put your place on the map", for real, on this phone. The real app has a person check each place first; the demo says yes straight away. */
+on("POST", "/api/businesses", (_m, _q, body) => {
   if (!isBusiness()) return notStaff();
-  const code = String(body?.code ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
-  const moonlightId = bizBySlug(MOONLIGHT_SLUG)!.id;
+  const b = body as { name: string; categorySlug: string; citySlug: string; neighborhoodSlug: string | null; address: string; lat: number; lng: number; phone: string; email: string; avgSpendCents: number | null; kin?: { templateKey: string; name: string }; reward?: { title: string; after: number | "kin"; inventory: number | null; costCents: number | null } };
+  const meta = snap.meta as MetaDTO;
+  const category = meta.categories.find((c) => c.slug === b.categorySlug);
+  const city = meta.cities.find((c) => c.slug === b.citySlug);
+  if (!category || !city || String(b.name ?? "").trim().length < 2) return fail(422, "INVALID", "Choose a valid category and city.");
+  const id = uid();
+  const plain = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+  const base = plain(b.name) || "place";
+  let slug = base;
+  for (let i = 2; bizBySlug(slug); i++) slug = `${base}-${i}`;
+  const t = b.kin && getTemplate(b.kin.templateKey);
+  const kin: DemoKin | null = t && b.kin ? { key: `${plain(b.kin.name)}-${slug}`, name: b.kin.name, title: `${b.name}'s Kin`, rarity: "COMMON", category: category.slug, business: slug, personality: t.personality, lore: `Lives at ${b.name} and greets every explorer who walks in.`, ability: t.ability, maxLevel: 10, art: t.art, templateKey: t.key, stages: t.stages } : null;
+  const evolutions = kin ? kin.stages.map((st, i) => ({ stage: i + 1, name: st.name, minLevel: st.minLevel, description: st.description, artworkKey: `${kin.art}-${i + 1}` })) : [];
+  const species: KinSpeciesDTO | null = kin ? ({ id: uid(), slug: kin.key, name: kin.name, title: kin.title, rarity: "COMMON", personality: kin.personality, lore: kin.lore, maxLevel: 10, ability: kin.ability, evolutions, business: { id, slug, name: b.name }, category: category.name } as unknown as KinSpeciesDTO) : null;
+  const hood = city.neighborhoods.find((n) => n.slug === b.neighborhoodSlug)?.name ?? null;
+  const description = `${b.name} is on LIBO in ${city.name}. Drop by, check in and see who lives here.`;
+  const detail: BusinessDetailDTO = {
+    id, slug, name: b.name, tagline: null, category, neighborhood: hood, city: city.name, lat: b.lat, lng: b.lng, distanceM: null, rating: null, reviewCount: 0, coverUrl: null, thumbUrl: null, priceLevel: 1,
+    kin: kin ? { slug: kin.key, name: kin.name, rarity: "COMMON", artworkKey: evolutions[0]!.artworkKey } : null, rewardTitle: b.reward?.title ?? null, hasQuest: false, hasEvent: false, isNew: true, isHiddenGem: false, isOpenNow: true, visited: false,
+    description, address: b.address, phone: b.phone, website: null, email: null, socialLinks: {}, cuisine: [], tags: [], logoUrl: null, media: [], hours: [], menu: [], kinSpecies: species, rewards: [], quests: [], events: [], reviews: [], geofenceRadiusM: 80, me: null,
+  };
+  const manage: ManageDTO = {
+    id, slug, name: b.name, tagline: null, description, status: "VERIFIED", statusReason: null, publishedAt: nowIso(), phone: b.phone, website: null, email: b.email, priceLevel: 1, avgSpendCents: b.avgSpendCents, tags: [], cuisine: [], socialLinks: {},
+    category: { name: category.name, slug: category.slug }, city: { name: city.name }, neighborhood: hood ? { name: hood } : null, locations: [{ id: uid(), address: b.address, lat: b.lat, lng: b.lng, radiusM: 80 }], hours: [], media: [],
+    kinSpecies: kin && species ? [{ id: species.id, name: kin.name, personality: kin.personality, lore: kin.lore, rarity: "COMMON", templateKey: kin.templateKey ?? null, maxLevel: 10, evolutions, _count: { userKins: 0 } }] : [], rewards: [], quests: [], events: [],
+  };
+  getWorld().places.push({ detail, manage, kin });
+  if (b.reward) {
+    const byKin = b.reward.after === "kin" && kin;
+    const visits = byKin ? visitsToKinLevel(10) : Number(b.reward.after) || 1;
+    addReward(id, { title: b.reward.title, description: byKin ? `Raise ${kin.name} to its last form at ${b.name}. That takes about ${visits} visits.` : `Yours after ${visits} visit${visits === 1 ? "" : "s"} to ${b.name}.`, terms: "One each time you earn it. Show the code at the counter.", requirement: byKin ? { type: "kin_level", level: 10 } : { type: "visits", count: visits }, inventory: b.reward.inventory, costCents: b.reward.costCents, validityDays: 30 });
+  }
+  save();
+  return ok({ id, slug, status: "VERIFIED" }, 201);
+});
+
+on("GET", "/api/businesses/:id/manage", forOwner((place) => ok(place)));
+on("GET", "/api/businesses/:id/report", forOwner((place, _m, q) => ok(weekReport(place.id, Math.max(0, Number(q.get("weeksAgo")) || 0)))));
+on("GET", "/api/businesses/:id/analytics", forOwner((place, _m, q) => {
+  const captured = place.id === getWorld().manage.id;
+  const days = Number(q.get("days") ?? 30);
+  if (captured) return ok(snap.analytics[String(days)] ?? snap.analytics["30"]);
+  const visits = Object.values(getWorld().explorers).flatMap((x) => x.visits.filter((v) => v.businessId === place.id).map((v) => ({ who: x.id, at: v.at })));
+  const people = new Set(visits.map((v) => v.who));
+  const series = Array.from({ length: days }, (_, i) => localDateKey(new Date(Date.now() - (days - 1 - i) * 86_400_000), TZ)).map((date) => {
+    const on = visits.filter((v) => localDateKey(new Date(v.at), TZ) === date);
+    return { date, checkins: on.length, unique: new Set(on.map((v) => v.who)).size };
+  });
+  const totals = { profileViews: 0, mapImpressions: 0, discoveries: people.size, checkins: visits.length, uniqueVisitors: people.size, repeatVisitors: [...people].filter((p) => visits.filter((v) => v.who === p).length > 1).length, kinInteractions: visits.length, kinCollectors: people.size, rewardsUnlocked: 0, rewardsRedeemed: place.rewards.reduce((s, r) => s + r.redeemedCount, 0), questsCompleted: 0, eventParticipation: 0 };
+  return ok({ days, totals, series });
+}));
+on("GET", "/api/businesses/:id/redemptions", forOwner((place) => ok({ items: getWorld().bizRedemptions.filter((r) => (r.placeId ?? getWorld().manage.id) === place.id) })));
+on("GET", "/api/businesses/:id/checkin-code", forOwner(async (place) => {
+  const w = codeWindow();
+  const code = checkinCode(place.id, w);
+  const qrSvg = await QRCode.toString(`libo://checkin/${place.slug}?c=${code}`, { type: "svg", margin: 1, color: { dark: "#291D25", light: "#FFFFFF" } });
+  return ok({ code, expiresAt: new Date((w + 1) * CFG.checkin.qrWindowSeconds * 1000).toISOString(), qrSvg, name: place.name });
+}));
+
+/** Completes one redemption on this phone: the reward is used, its count goes up and a finished Kin starts over. */
+function complete(x: Explorer, red: Explorer["reds"][number]) {
   const w = getWorld();
+  const ent = x.ents.find((e) => e.id === red.entId)!;
+  const rd = rewardDefs().find((r) => r.dto.id === ent.rewardId)!;
+  red.status = "REDEEMED";
+  red.verifiedAt = nowIso();
+  ent.status = "REDEEMED";
+  ent.redeemedAt = nowIso();
+  const placeId = rd.dto.business!.id;
+  const row = manageOf(placeId)?.rewards.find((r) => r.id === rd.dto.id);
+  if (row) row.redeemedCount++;
+  let kinReset: { name: string; cycle: number } | null = null;
+  if (rd.def.resetsKin && rd.def.kin && x.kins[rd.def.kin]) {
+    const k = x.kins[rd.def.kin]!;
+    const cycle = k.cycle + 1;
+    (x.cycles[k.slug] ??= []).push({ cycle, completedAt: nowIso(), visits: k.visits });
+    Object.assign(k, { level: 1, xp: 0, stage: 1, cycle, visits: 0, status: "ACTIVE" });
+    kinReset = { name: speciesDTO(k.slug).name, cycle };
+  }
+  notify(x, { type: "REWARD_REDEEMED", title: "Reward redeemed — enjoy!", body: kinReset ? `${rd.dto.title}. ${kinReset.name} is starting journey #${kinReset.cycle + 1}.` : rd.dto.title, href: "/rewards" });
+  evaluateBadges(x);
+  w.bizRedemptions.unshift({ id: red.id, reward: rd.dto.title, explorer: x.profile.displayName, at: nowIso(), placeId });
+  save();
+  return { redemptionId: red.id, rewardTitle: rd.dto.title, explorer: x.profile.displayName, kinReset };
+}
+
+/** The customer's side of a demo on two phones: their phone can't hear the café's, so they confirm it themselves. */
+export function confirmMyRedemption(): boolean {
+  const x = currentExplorer();
+  const red = x && [...x.reds].reverse().find((r) => r.status === "PENDING" && r.expiresAt > Date.now());
+  if (!x || !red) return false;
+  complete(x, red);
+  return true;
+}
+export const hasOpenRedemption = () => Boolean(currentExplorer()?.reds.some((r) => r.status === "PENDING" && r.expiresAt > Date.now()));
+
+on("POST", "/api/businesses/:id/redemptions/verify", forOwner((place, _m, _q, body) => {
+  const w = getWorld();
+  const [redId, payload] = String(body?.token ?? "").split(".");
+  const code = String(body?.code ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
   for (const x of Object.values(w.explorers)) {
     for (const red of [...x.reds].reverse()) {
-      if (red.code !== code) continue;
+      if (redId ? red.id !== redId : red.code !== code) continue;
       const ent = x.ents.find((e) => e.id === red.entId)!;
-      const rd = rewardDefs.find((r) => r.dto.id === ent.rewardId)!;
-      if (rd.dto.business?.id !== moonlightId) continue;
+      if (rewardDefs().find((r) => r.dto.id === ent.rewardId)?.dto.business?.id !== place.id) continue;
       if (red.status === "REDEEMED") return fail(409, "ALREADY_REDEEMED", "This reward was already redeemed.");
       if (red.status !== "PENDING") return fail(409, "CODE_INVALID", "This code is no longer valid. Ask the explorer to generate a new one.");
       if (red.expiresAt < Date.now()) return fail(409, "CODE_EXPIRED", "This code has expired. Ask the explorer to generate a new one.");
-      red.status = "REDEEMED";
-      red.verifiedAt = nowIso();
-      ent.status = "REDEEMED";
-      ent.redeemedAt = nowIso();
-      let kinReset: { name: string; cycle: number } | null = null;
-      if (rd.def.resetsKin && rd.def.kin && x.kins[rd.def.kin]) {
-        const k = x.kins[rd.def.kin]!;
-        const cycle = k.cycle + 1;
-        (x.cycles[k.slug] ??= []).push({ cycle, completedAt: nowIso(), visits: k.visits });
-        Object.assign(k, { level: 1, xp: 0, stage: 1, cycle, visits: 0, status: "ACTIVE" });
-        kinReset = { name: speciesDTO(k.slug).name, cycle };
-      }
-      notify(x, { type: "REWARD_REDEEMED", title: "Reward redeemed — enjoy!", body: kinReset ? `${rd.dto.title}. ${kinReset.name} is starting journey #${kinReset.cycle + 1}.` : rd.dto.title, href: "/rewards" });
-      evaluateBadges(x);
-      w.bizRedemptions.unshift({ id: red.id, reward: rd.dto.title, explorer: x.profile.displayName, at: nowIso() });
-      save();
-      return ok({ redemptionId: red.id, rewardTitle: rd.dto.title, explorer: x.profile.displayName, kinReset });
+      return ok(complete(x, red));
     }
   }
+  // From another phone running the demo: the code carries what this phone needs to know.
+  const far = payload ? readPass(payload) : null;
+  if (redId && far && far.p === place.slug) {
+    if (w.scanned.includes(redId)) return fail(409, "ALREADY_REDEEMED", "This reward was already redeemed.");
+    if (far.e < Date.now()) return fail(409, "CODE_EXPIRED", "This code has expired. Ask the explorer to generate a new one.");
+    w.scanned.push(redId);
+    const row = place.rewards.find((r) => r.title === far.t);
+    if (row) row.redeemedCount++;
+    w.bizRedemptions.unshift({ id: redId, reward: far.t, explorer: far.n, at: nowIso(), placeId: place.id });
+    save();
+    return ok({ redemptionId: redId, rewardTitle: far.t, explorer: far.n, kinReset: far.k ? { name: far.k, cycle: far.c } : null });
+  }
   return fail(404, "CODE_NOT_FOUND", "We couldn't find that code. Ask the explorer to refresh their reward screen.");
-});
-on("PATCH", "/api/businesses/:id", (_m, _q, body) => {
-  if (!isBusiness()) return notStaff();
-  const w = getWorld();
-  const { hours, publish: _p, ...fields } = (body ?? {}) as Record<string, unknown>;
-  Object.assign(w.manage, fields, hours ? { hours } : {});
+}));
+
+on("PATCH", "/api/businesses/:id", forOwner((place, _m, _q, body) => {
+  const { publish: _p, ...fields } = (body ?? {}) as Record<string, unknown>;
+  Object.assign(place, fields);
   save();
   return ok({ ok: true });
-});
-on("POST", "/api/businesses/:id/rewards", (_m, _q, body) => {
-  if (!isBusiness()) return notStaff();
-  const b = body as { title: string; description: string; terms: string; requirement: { type: string; level?: number; count?: number }; inventory: number | null };
-  getWorld().manage.rewards.unshift({ id: uid(), title: b.title, description: b.description, terms: b.terms, requirement: b.requirement, inventory: b.inventory, redeemedCount: 0, isActive: true, resetsKin: b.requirement.type === "kin_level" && (b.requirement.level ?? 0) >= 10, expiresAt: null });
+}));
+on("POST", "/api/businesses/:id/rewards", forOwner((place, _m, _q, body) => {
+  addReward(place.id, body as Parameters<typeof addReward>[1]);
   save();
   return ok({ ok: true }, 201);
-});
-on("PATCH", "/api/businesses/:id/rewards/:rid", (m, _q, body) => {
-  if (!isBusiness()) return notStaff();
-  const r = (getWorld().manage.rewards as { id: string; isActive: boolean }[]).find((rr) => rr.id === m[2]);
+}));
+on("PATCH", "/api/businesses/:id/rewards/:rid", forOwner((place, m, _q, body) => {
+  const r = place.rewards.find((rr) => rr.id === m[2]);
   if (r) r.isActive = Boolean(body?.isActive);
   save();
   return ok({ ok: true });
-});
-on("POST", "/api/businesses/:id/quests", (_m, _q, body) => {
-  if (!isBusiness()) return notStaff();
+}));
+on("POST", "/api/businesses/:id/quests", forOwner((place, _m, _q, body) => {
   const b = body as { title: string; description: string; visits: number; rewardXp: number; endsAt: string | null };
-  getWorld().manage.quests.unshift({ id: uid(), title: b.title, description: b.description, requirements: [{ count: b.visits }], reward: { xp: b.rewardXp }, endsAt: b.endsAt, isActive: true });
+  place.quests.unshift({ id: uid(), title: b.title, description: b.description, requirements: [{ count: b.visits }], reward: { xp: b.rewardXp }, endsAt: b.endsAt, isActive: true });
   save();
   return ok({ ok: true }, 201);
-});
-on("POST", "/api/businesses/:id/events", (_m, _q, body) => {
-  if (!isBusiness()) return notStaff();
+}));
+on("POST", "/api/businesses/:id/events", forOwner((place, _m, _q, body) => {
   const b = body as { name: string; startsAt: string; endsAt: string; capacity: number | null };
-  getWorld().manage.events.unshift({ id: uid(), name: b.name, startsAt: b.startsAt, endsAt: b.endsAt, capacity: b.capacity, _count: { participations: 0 } });
+  place.events.unshift({ id: uid(), name: b.name, startsAt: b.startsAt, endsAt: b.endsAt, capacity: b.capacity, _count: { participations: 0 } });
   save();
   return ok({ ok: true }, 201);
-});
-on("PUT", "/api/businesses/:id/kin", (_m, _q, body) => {
-  if (!isBusiness()) return notStaff();
-  const k = getWorld().manage.kinSpecies[0];
-  if (k) Object.assign(k, { name: body?.name, personality: body?.personality, lore: body?.lore });
+}));
+on("PUT", "/api/businesses/:id/kin", forOwner((place, _m, _q, body) => {
+  const b = body as { name: string; personality: string; lore: string };
+  const words = { name: b.name, personality: b.personality, lore: b.lore };
+  if (place.kinSpecies[0]) Object.assign(place.kinSpecies[0], words);
+  const own = getWorld().places.find((p) => p.manage === place);
+  if (own?.kin) Object.assign(own.kin, words);
+  if (own?.detail.kinSpecies) Object.assign(own.detail.kinSpecies, words);
+  if (own?.detail.kin) own.detail.kin.name = b.name;
   save();
   return ok({ ok: true });
-});
-on("POST", "/api/businesses/:id/media", async (_m, _q, _b, form) => {
-  if (!isBusiness()) return notStaff();
+}));
+on("POST", "/api/businesses/:id/media", forOwner(async (place, _m, _q, _b, form) => {
   const file = form?.get("file");
   if (!(file instanceof File)) return fail(422, "INVALID", "Choose an image to upload.");
   const url = await shrinkImage(file, 900);
-  getWorld().manage.media.push({ id: uid(), kind: String(form?.get("kind") ?? "GALLERY"), url, thumbnailUrl: url, alt: String(form?.get("alt") ?? "photo") });
+  const kind = String(form?.get("kind") ?? "GALLERY");
+  if (kind === "COVER" || kind === "LOGO") place.media = place.media.filter((x) => x.kind !== kind);
+  place.media.push({ id: uid(), kind, url, thumbnailUrl: url, alt: String(form?.get("alt") ?? "photo") });
   save();
   return ok({ ok: true }, 201);
-});
-on("DELETE", "/api/businesses/:id/media", (_m, q) => {
-  if (!isBusiness()) return notStaff();
-  const w = getWorld();
-  w.manage.media = (w.manage.media as { id: string }[]).filter((x) => x.id !== q.get("mediaId"));
+}));
+on("DELETE", "/api/businesses/:id/media", forOwner((place, _m, q) => {
+  place.media = place.media.filter((x) => x.id !== q.get("mediaId"));
   save();
   return ok({ ok: true });
-});
+}));
 
 // Admin (read-only demo data)
 const isAdmin = () => getWorld().session === "admin";

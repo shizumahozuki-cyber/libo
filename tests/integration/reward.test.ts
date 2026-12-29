@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { performCheckin } from "@/server/services/checkin.service";
 import { startRedemption, verifyRedemption } from "@/server/services/reward.service";
+import { getWeekReport } from "@/server/services/business-admin.service";
 import { resetRateLimits } from "@/server/rate-limit";
 import { asSession, db, day, makeUser, makeWorld, near } from "./world";
 
@@ -81,5 +82,41 @@ describe("Max Kin → Reward → Redemption → Reset", () => {
     const u = await makeUser();
     const last = await maxOut(u.id, w.business.id);
     expect(last.ok && last.rewardsUnlocked).toHaveLength(0);
+  });
+});
+
+describe("rewards without a limit", () => {
+  it("can be redeemed (an owner chose \"No limit\")", async () => {
+    const w = await makeWorld();
+    const u = await makeUser();
+    const r = await db.reward.create({ data: { businessId: w.business.id, title: "10% off", description: "d", terms: "t", requirement: { type: "visits", count: 1 }, inventory: null, validityDays: null } });
+    await performCheckin(u.id, { businessId: w.business.id, position: near() }, day(0));
+    const ur = await db.userReward.findFirstOrThrow({ where: { userId: u.id, rewardId: r.id } });
+    const red = await startRedemption(u.id, ur.id, day(0, 13));
+    await expect(verifyRedemption(asSession(w.owner), w.business.id, { code: red.code }, day(0, 13))).resolves.toMatchObject({ rewardTitle: "10% off", kinReset: null });
+    expect((await db.reward.findUniqueOrThrow({ where: { id: r.id } })).redeemedCount).toBe(1);
+  });
+});
+
+describe("the owner's week", () => {
+  it("adds up real check-ins, refusals and rewards", async () => {
+    const w = await makeWorld();
+    await db.reward.update({ where: { id: w.reward.id }, data: { costCents: 5_500 } });
+    const [ana, ben] = [await makeUser(), await makeUser()];
+    // 1 November 2026 is a Sunday; the report week starts on Monday 2 November (day 1).
+    const visit = (id: string, when: Date, position = near()) => (resetRateLimits(), performCheckin(id, { businessId: w.business.id, position }, when));
+    await visit(ana.id, day(0)); // Sunday, the week before
+    await visit(ana.id, day(1, 7)); // Monday 7 AM: still Sunday in UTC
+    await visit(ben.id, day(3));
+    await visit(ben.id, day(4), { lat: 14.6, lng: 121.05, accuracyM: 10 }); // from home
+    const ur = await db.userReward.findFirstOrThrow({ where: { userId: ana.id, rewardId: w.reward.id } });
+    const red = await startRedemption(ana.id, ur.id, day(2));
+    await verifyRedemption(asSession(w.owner), w.business.id, { code: red.code }, day(2));
+
+    const { report: r, kin } = await getWeekReport(asSession(w.owner), w.business.id, 1, day(9));
+    expect(r).toMatchObject({ from: "2026-11-02", to: "2026-11-08", complete: true, visits: 2, visitsBefore: 1, people: 2, newFaces: 1, cameBack: 1, rewardsUsed: 1, rewardCostCents: 5_500, refused: [{ kind: "far", count: 1 }] });
+    expect(r.days.map((d) => d.visits)).toEqual([1, 0, 1, 0, 0, 0, 0]);
+    expect(kin).toMatchObject({ name: "Testbrew", raising: 2 });
+    await expect(getWeekReport(asSession(await makeUser()), w.business.id, 1, day(9))).rejects.toThrow(/access/i);
   });
 });

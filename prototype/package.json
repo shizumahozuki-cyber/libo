@@ -2,6 +2,10 @@
   "name": "libo-prototype",
   "private": true,
   "version": "0.1.0",
-  "description": "LIBO Android prototype: the LIBO screens with an on-device demo backend (dependencies resolve from the repo root).",
-  "type": "module"
+  "description": "LIBO Android prototype: the LIBO screens with an on-device demo backend. Packages resolve from the repo root; the two listed here are named so Capacitor adds their Android parts.",
+  "type": "module",
+  "dependencies": {
+    "@capacitor/filesystem": "7.1.9",
+    "@capacitor/share": "7.0.4"
+  }
 }

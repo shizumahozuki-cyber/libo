@@ -1,77 +1,131 @@
 "use client";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Clock, QrCode, ScanLine, Eye } from "lucide-react";
+import { AlertTriangle, ArrowRight, Camera, Clock, Eye, Gift, MapPin, Printer, ScanLine } from "lucide-react";
 import { NeedsBusiness } from "@/features/business/BusinessShell";
 import { useManage } from "@/features/business/useManage";
-import { AnalyticsChart, StatTile } from "@/features/business/AnalyticsChart";
-import type { Analytics } from "@/features/business/types";
-import { Card, SectionHeader } from "@/components/ui/Card";
+import { useReport } from "@/features/business/useReport";
+import { RewardMeter } from "@/features/business/RewardMeter";
+import type { ManageDTO } from "@/features/business/types";
+import { KinArt } from "@/features/kins/art/KinArt";
+import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
 import { toast } from "@/components/ui/Toast";
 import { timeAgo } from "@/lib/format";
+import { useLang, useT } from "@/i18n";
 
-export default function Dashboard() {
+export default function Home() {
   return <NeedsBusiness>{(b) => <Inner id={b.id} />}</NeedsBusiness>;
 }
 
+/** The owner's front page: one big thing to do, three numbers that matter, what's being given away. */
 function Inner({ id }: { id: string }) {
-  const qc = useQueryClient();
+  const t = useT();
+  const { lang } = useLang();
   const m = useManage(id);
-  const a = useQuery({ queryKey: ["biz-analytics", id, 30], queryFn: () => api<Analytics>(`/api/businesses/${id}/analytics?days=30`) });
+  const week = useReport(id, 0);
   const recent = useQuery({ queryKey: ["biz-redemptions", id], queryFn: () => api<{ items: { id: string; reward: string; explorer: string; at: string }[] }>(`/api/businesses/${id}/redemptions`) });
-  const publish = useMutation({
-    mutationFn: (v: boolean) => api(`/api/businesses/${id}`, { method: "PATCH", body: { publish: v } }),
-    onSuccess: () => { toast.success("Updated"); void qc.invalidateQueries({ queryKey: ["manage", id] }); void qc.invalidateQueries({ queryKey: ["my-businesses"] }); },
-    onError: (e) => toast.error(e.message),
-  });
   const b = m.data;
+  const r = week.data?.report;
+  const kin = week.data?.kin;
+  const active = b?.rewards.filter((x) => x.isActive) ?? [];
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-xl space-y-4">
       <div>
         <h1 className="t-display">{b?.name ?? <Skeleton className="h-10 w-64" />}</h1>
-        <p className="t-body text-ink-soft">Your LIBO dashboard · last 30 days</p>
+        {b && <Status b={b} />}
       </div>
-      {b && b.status !== "VERIFIED" && (
-        <Card className="flex items-start gap-3 border-2 border-yellow bg-yellow-soft p-4">
-          {b.status === "PENDING" ? <Clock className="size-6 text-[#8a5d00]" /> : <AlertTriangle className="size-6 text-danger" />}
-          <div>
-            <p className="font-semibold">{b.status === "PENDING" ? "Verification in progress" : `Status: ${b.status.toLowerCase()}`}</p>
-            <p className="t-caption">{b.status === "PENDING" ? "Our team is reviewing your registration (usually 1–2 business days). Meanwhile, set up your profile, Kin and rewards." : (b.statusReason ?? "Contact partners@libo.app for help.")}</p>
+
+      <Link href="/business/redeem" className="flex min-h-24 items-center gap-4 rounded-card bg-orange p-5 text-dark shadow-press transition-transform active:translate-y-[3px] active:shadow-none">
+        <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-dark text-yellow"><ScanLine className="size-8" aria-hidden /></span>
+        <span className="min-w-0"><span className="block font-display text-2xl font-semibold leading-tight">{t("Scan a reward")}</span><span className="block text-sm font-medium">{t("When a customer shows you their code")}</span></span>
+      </Link>
+
+      <Card className="p-5">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="t-subheading">{t("This week so far")}</h2>
+          <Link href="/business/report" className="-my-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-orange-ink">{t("See your week")} <ArrowRight className="size-4" aria-hidden /></Link>
+        </div>
+        {r ? (
+          <dl className="mt-3 grid grid-cols-3 gap-2">
+            {([["visits", r.visits], ["new faces", r.newFaces], ["came back", r.cameBack]] as const).map(([label, n]) => (
+              <div key={label} className="flex flex-col-reverse"><dt className="text-sm font-medium text-ink-soft">{t(label)}</dt><dd className="font-display text-4xl font-semibold tabular-nums">{n}</dd></div>
+            ))}
+          </dl>
+        ) : <Skeleton className="mt-3 h-16" />}
+      </Card>
+
+      {kin && (
+        <Card className="flex items-center gap-4 overflow-hidden p-4">
+          <KinArt artworkKey={kin.artworkKey ?? "bigbrew-1"} size={104} className="-my-2 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-display text-lg font-semibold leading-snug">{t(kin.raising === 1 ? "{n} person is raising {kin}" : "{n} people are raising {kin}", { n: kin.raising, kin: kin.name })}</p>
+            <p className="t-caption mt-1">{kin.almost > 0 ? t(kin.almost === 1 ? "{n} is one visit away from the last form. Expect them soon." : "{n} are one visit away from the last form. Expect them soon.", { n: kin.almost }) : t("Each visit helps it grow, so they have a reason to come back.")}</p>
           </div>
         </Card>
       )}
-      {b?.status === "VERIFIED" && (
-        <Card className="flex flex-wrap items-center gap-3 p-4">
-          {b.publishedAt ? <CheckCircle2 className="size-6 text-teal" /> : <Eye className="size-6 text-ink-soft" />}
-          <div className="flex-1"><p className="font-semibold">{b.publishedAt ? "Live on the LIBO map" : "Verified — not yet published"}</p><p className="t-caption">{b.publishedAt ? "Explorers can discover and check in." : "Publish when your profile, Kin and rewards are ready."}</p></div>
-          <Button size="sm" variant={b.publishedAt ? "secondary" : "teal"} loading={publish.isPending} onClick={() => publish.mutate(!b.publishedAt)}>{b.publishedAt ? "Unpublish" : "Publish now"}</Button>
-          {b.publishedAt && <Link href={`/place/${b.slug}`} className="text-sm font-semibold text-orange-deep">View public page →</Link>}
+
+      {b && (
+        <Card className="p-5">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="t-subheading">{t("What you're giving")}</h2>
+            <Link href="/business/rewards" className="-my-3 inline-flex min-h-11 items-center text-sm font-semibold text-orange-ink">{t("Change")}</Link>
+          </div>
+          {active.length ? <div className="mt-3 space-y-4">{active.map((x) => <RewardMeter key={x.id} reward={x} />)}</div> : (
+            <p className="t-body mt-2 text-ink-soft">{t("Nothing yet. A small reward gives people a reason to choose you.")}</p>
+          )}
         </Card>
       )}
-      <div className="grid grid-cols-2 gap-3">
-        <Link href="/business/redeem"><Card className="flex items-center gap-3 bg-dark p-4 text-cream"><ScanLine className="size-7 text-yellow" /><div><p className="font-display text-lg font-semibold">Redeem a reward</p><p className="text-xs text-cream/70">Enter an explorer's code</p></div></Card></Link>
-        <Link href="/business/checkin-code"><Card className="flex items-center gap-3 p-4"><QrCode className="size-7 text-orange" /><div><p className="font-display text-lg font-semibold">Check-in code</p><p className="t-caption">Show at your counter</p></div></Card></Link>
-      </div>
-      {a.data ? (
-        <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <StatTile label="Check-ins" value={a.data.totals.checkins} />
-            <StatTile label="Unique visitors" value={a.data.totals.uniqueVisitors} />
-            <StatTile label="Repeat visitors" value={a.data.totals.repeatVisitors} hint="Came back 2+ times" />
-            <StatTile label="Rewards redeemed" value={a.data.totals.rewardsRedeemed} />
-          </div>
-          <Card className="p-4"><SectionHeader title="Visits" subtitle="Verified check-ins per day" /><AnalyticsChart series={a.data.series} /></Card>
-        </>
-      ) : <Skeleton className="h-72" />}
-      <Card className="p-4">
-        <SectionHeader title="Recent redemptions" />
+
+      {b && <Setup b={b} />}
+
+      <Card className="p-5">
+        <h2 className="t-subheading">{t("Latest rewards used")}</h2>
         {recent.data?.items.length ? (
-          <ul className="divide-y divide-line">{recent.data.items.slice(0, 6).map((r) => <li key={r.id} className="flex justify-between py-2.5 text-sm"><span><b>{r.explorer}</b> · {r.reward}</span><span className="text-ink-soft">{timeAgo(r.at)}</span></li>)}</ul>
-        ) : <p className="t-caption">No redemptions yet.</p>}
+          <ul className="mt-2 divide-y divide-line">
+            {recent.data.items.slice(0, 5).map((x) => (
+              <li key={x.id} className="flex items-center gap-3 py-2.5 text-[15px]"><Gift className="size-5 shrink-0 text-coral" aria-hidden /><span className="min-w-0 flex-1"><b className="font-semibold">{x.explorer}</b> · {x.reward}</span><span className="shrink-0 text-sm text-ink-soft">{timeAgo(x.at, Date.now(), lang)}</span></li>
+            ))}
+          </ul>
+        ) : <p className="t-body mt-2 text-ink-soft">{t("When you scan the first one, it shows up here.")}</p>}
       </Card>
     </div>
+  );
+}
+
+function Status({ b }: { b: ManageDTO }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const publish = useMutation({
+    mutationFn: () => api(`/api/businesses/${b.id}`, { method: "PATCH", body: { publish: true } }),
+    onSuccess: () => { toast.success(t("You're on the map!")); void qc.invalidateQueries({ queryKey: ["manage", b.id] }); void qc.invalidateQueries({ queryKey: ["my-businesses"] }); },
+    onError: (e) => toast.error(t(e.message)),
+  });
+  if (b.status === "VERIFIED" && b.publishedAt)
+    return <Link href={`/place/${b.slug}`} className="-mb-1 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-teal-ink"><span className="size-2.5 rounded-full bg-teal" aria-hidden /> {t("On the map. See what customers see")} <ArrowRight className="size-4" aria-hidden /></Link>;
+  if (b.status === "VERIFIED")
+    return <Card className="mt-3 flex items-center gap-3 p-4"><Eye className="size-6 text-ink-soft" aria-hidden /><p className="flex-1 text-sm font-medium">{t("You're approved. Go on the map when you're ready.")}</p><Button size="sm" variant="teal" loading={publish.isPending} onClick={() => publish.mutate()}>{t("Go live")}</Button></Card>;
+  if (b.status === "PENDING")
+    return <Card className="mt-3 flex items-start gap-3 bg-yellow-soft p-4 shadow-none"><Clock className="size-6 shrink-0 text-[#7a5200]" aria-hidden /><p className="text-sm"><b>{t("We're checking your details.")}</b> {t("This usually takes 1 to 2 working days. You can set everything else up while you wait.")}</p></Card>;
+  return <Card className="mt-3 flex items-start gap-3 bg-danger-soft p-4 shadow-none"><AlertTriangle className="size-6 shrink-0 text-danger" aria-hidden /><p className="text-sm">{b.statusReason ?? t("Your place isn't on the map right now. Contact LIBO and we'll sort it out.")}</p></Card>;
+}
+
+/** Only what is still missing; the card disappears once a place is complete. */
+function Setup({ b }: { b: ManageDTO }) {
+  const t = useT();
+  const todo = [
+    !b.media.some((x) => x.kind === "COVER") && { href: "/business/profile", icon: Camera, label: "Add a photo of your place" },
+    !b.hours.length && { href: "/business/profile", icon: Clock, label: "Add your opening hours" },
+    !b.kinSpecies.length && { href: "/business/kin", icon: MapPin, label: "Choose your Kin" },
+    { href: "/business/poster", icon: Printer, label: "Print your counter poster" },
+  ].filter((x): x is Exclude<typeof x, false> => Boolean(x));
+  return (
+    <Card className="px-2 py-3">
+      {todo.map(({ href, icon: I, label }) => (
+        <Link key={label} href={href} className="flex min-h-13 items-center gap-3 rounded-2xl px-3 font-semibold"><I className="size-5 text-orange-ink" aria-hidden /><span className="flex-1">{t(label)}</span><ArrowRight className="size-4 text-ink-faint" aria-hidden /></Link>
+      ))}
+    </Card>
   );
 }

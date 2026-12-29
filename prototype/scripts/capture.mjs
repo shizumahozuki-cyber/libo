@@ -1,6 +1,8 @@
 // Captures demo API responses from a running LIBO dev server (seeded) into src/data/snapshot.json,
 // and copies the demo pictures the seed drew. Run after `npm run db:seed`:  node prototype/scripts/capture.mjs
-import { cpSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { PrismaClient } from "@prisma/client";
 const BASE = process.env.BASE ?? "http://localhost:3000";
 const ORIGIN = "lat=14.11442&lng=122.95508";
 
@@ -42,6 +44,36 @@ snap.manage = await biz(`/api/businesses/${bid}/manage`);
 snap.analytics = {};
 for (const d of [7, 30, 90]) snap.analytics[d] = await biz(`/api/businesses/${bid}/analytics?days=${d}`);
 snap.bizRedemptions = await biz(`/api/businesses/${bid}/redemptions`);
+
+// Moonlight's comings and goings, so the phone can work out any week's report itself. People become numbers.
+const env = fileURLToPath(new URL("../../.env", import.meta.url));
+if (!process.env.DATABASE_URL && existsSync(env)) process.loadEnvFile(env);
+const db = new PrismaClient();
+const since = new Date(Date.now() - 70 * 86_400_000);
+const here = { businessId: bid };
+const ids = new Map();
+const person = (id) => (ids.has(id) || ids.set(id, ids.size), ids.get(id));
+const local = (d) => new Date(d.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
+const checkins = await db.checkIn.findMany({ where: { ...here, createdAt: { gte: since } }, orderBy: { createdAt: "asc" }, select: { userId: true, status: true, rejectReason: true, createdAt: true } });
+const verified = checkins.filter((c) => c.status === "VERIFIED");
+const visits = verified.map((c) => ({ u: person(c.userId), at: c.createdAt.toISOString() }));
+const firsts = await db.checkIn.groupBy({ by: ["userId"], where: { ...here, status: "VERIFIED", userId: { in: [...ids.keys()] } }, _min: { createdAt: true } });
+const jadeId = (await db.user.findUniqueOrThrow({ where: { email: "jade@demo.libo.app" } })).id;
+const seen = {};
+for (const e of await db.analyticsEvent.findMany({ where: { ...here, name: { in: ["map_impression", "business_viewed"] }, createdAt: { gte: since } }, select: { name: true, createdAt: true } })) {
+  const d = (seen[local(e.createdAt)] ??= { map: 0, opened: 0 });
+  d[e.name === "map_impression" ? "map" : "opened"]++;
+}
+snap.moonlight = {
+  jade: person(jadeId),
+  visits,
+  first: Object.fromEntries(firsts.map((f) => [person(f.userId), f._min.createdAt.toISOString()])),
+  refused: checkins.filter((c) => c.status !== "VERIFIED").map((c) => ({ reason: c.rejectReason, at: c.createdAt.toISOString() })),
+  used: (await db.rewardRedemption.findMany({ where: { ...here, status: "REDEEMED" }, select: { verifiedAt: true, reward: { select: { title: true, costCents: true } } } })).map((r) => ({ title: r.reward.title, costCents: r.reward.costCents, at: r.verifiedAt.toISOString() })),
+  seen: Object.entries(seen).map(([date, d]) => ({ date, ...d })),
+  kinLevels: (await db.userKin.findMany({ where: { species: here, userId: { not: jadeId } }, select: { level: true } })).map((k) => k.level),
+};
+await db.$disconnect();
 
 const admin = await session("admin");
 snap.admin = { overview: await admin("/api/admin/overview"), config: await admin("/api/admin/config"), reports: await admin("/api/admin/reports"), businesses: {} };

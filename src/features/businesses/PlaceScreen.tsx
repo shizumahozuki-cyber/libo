@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, AtSign, CalendarDays, Clock, Flag, Gift, Globe, Heart, Lock, MapPin, Phone, ScrollText, Share2, Star, Timer } from "lucide-react";
@@ -36,7 +36,9 @@ export function PlaceScreen({ slug }: { slug: string }) {
 }
 
 function Place({ b, onBack }: { b: BusinessDetailDTO; onBack: () => void }) {
-  const [checkinOpen, setCheckinOpen] = useState(false);
+  // Arriving from a scan at the counter: open the check-in straight away.
+  const from = useSearchParams();
+  const [checkinOpen, setCheckinOpen] = useState(from.get("checkin") === "1");
   const [lightbox, setLightbox] = useState<MediaDTO | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const qc = useQueryClient();
@@ -98,7 +100,7 @@ function Place({ b, onBack }: { b: BusinessDetailDTO; onBack: () => void }) {
                 <span className="inline-flex items-center gap-1"><Star className="size-4 fill-yellow text-yellow" aria-hidden />{b.rating.toFixed(1)} <span className="font-medium text-ink-soft">({b.reviewCount})</span></span>
               )}
               {b.distanceM !== null && <span className="inline-flex items-center gap-1 text-ink-soft"><MapPin className="size-4" aria-hidden />{formatDistance(b.distanceM)}</span>}
-              {b.me && b.me.visits > 0 && <span className="text-teal-deep">Visited {b.me.visits}×</span>}
+              {b.me && b.me.visits > 0 && <span className="text-teal-ink">Visited {b.me.visits}×</span>}
             </div>
           </div>
         </div>
@@ -107,7 +109,7 @@ function Place({ b, onBack }: { b: BusinessDetailDTO; onBack: () => void }) {
         <Card className="mt-5 p-4">
           {cooldown ? (
             <div className="flex items-center gap-3">
-              <span className="flex size-12 items-center justify-center rounded-2xl bg-teal-soft text-teal-deep"><Timer className="size-6" aria-hidden /></span>
+              <span className="flex size-12 items-center justify-center rounded-2xl bg-teal-soft text-teal-ink"><Timer className="size-6" aria-hidden /></span>
               <div className="flex-1">
                 <p className="font-semibold">Checked in {b.me?.lastCheckInAt ? timeAgo(b.me.lastCheckInAt) : ""}</p>
                 <p className="t-caption">Come back in {timeUntil(cooldown)} to check in again.</p>
@@ -142,7 +144,7 @@ function Place({ b, onBack }: { b: BusinessDetailDTO; onBack: () => void }) {
 
         {b.quests.length > 0 && (
           <section className="mt-7">
-            <SectionHeader title="Quests here" action={<Link href="/quests" className="text-sm font-semibold text-orange-deep">All quests</Link>} />
+            <SectionHeader title="Quests here" action={<Link href="/quests" className="text-sm font-semibold text-orange-ink">All quests</Link>} />
             <div className="space-y-2.5">
               {b.quests.map((q) => (
                 <Card key={q.id} className="flex items-center gap-3 p-3.5">
@@ -254,13 +256,13 @@ function Place({ b, onBack }: { b: BusinessDetailDTO; onBack: () => void }) {
         )}
 
         <div className="py-8 text-center">
-          <button onClick={() => setReportOpen(true)} className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-soft hover:text-danger">
+          <button onClick={() => setReportOpen(true)} className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-soft hover:text-danger-ink">
             <Flag className="size-4" aria-hidden /> Report incorrect info or a problem
           </button>
         </div>
       </div>
 
-      <CheckinSheet business={b} open={checkinOpen} onClose={() => setCheckinOpen(false)} />
+      <CheckinSheet business={b} scannedCode={from.get("code")} open={checkinOpen} onClose={() => setCheckinOpen(false)} />
       <Modal open={Boolean(lightbox)} onClose={() => setLightbox(null)} className="max-w-3xl p-2" title={undefined}>
         {lightbox && <img src={lightbox.url} alt={lightbox.alt} className="w-full rounded-2xl" />}
       </Modal>
@@ -319,7 +321,7 @@ function KinPanel({ b }: { b: BusinessDetailDTO }) {
           })}
         </div>
         {mine && (
-          <Link href={`/kins/${mine.id}`} className="block border-t border-line py-3 text-center text-sm font-semibold text-orange-deep">
+          <Link href={`/kins/${mine.id}`} className="block border-t border-line py-3 text-center text-sm font-semibold text-orange-ink">
             View {s.name}
           </Link>
         )}
@@ -343,7 +345,7 @@ export function EventRow({ e }: { e: BusinessDetailDTO["events"][number] }) {
   const live = new Date(e.startsAt) <= new Date() && new Date(e.endsAt) >= new Date();
   return (
     <Card className="flex items-center gap-3 p-3.5">
-      <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-yellow-soft text-orange-deep"><CalendarDays className="size-6" aria-hidden /></span>
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-yellow-soft text-orange-ink"><CalendarDays className="size-6" aria-hidden /></span>
       <div className="min-w-0 flex-1">
         <p className="font-semibold">{e.name} {live && <Pill tone="orange" className="ml-1 align-middle">Live</Pill>}</p>
         <p className="t-caption">{formatEventDate(e.startsAt)} · {e.going} going{e.capacity ? ` / ${e.capacity}` : ""}</p>

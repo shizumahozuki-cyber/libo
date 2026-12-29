@@ -25,12 +25,12 @@ export const toast = {
 };
 
 const ICON = { success: CircleCheck, error: AlertTriangle, info: Info };
-const COLOR = { success: "text-teal", error: "text-danger", info: "text-purple" };
+const COLOR = { success: "text-teal", error: "text-danger-ink", info: "text-purple-ink" };
 
 export function Toaster() {
   const items = useToasts((s) => s.items);
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-3 z-[80] flex flex-col items-center gap-2 px-4 pt-safe">
+    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-3 print:hidden z-[80] flex flex-col items-center gap-2 px-4 pt-safe">
       <AnimatePresence>
         {items.map((t) => {
           const I = ICON[t.tone];

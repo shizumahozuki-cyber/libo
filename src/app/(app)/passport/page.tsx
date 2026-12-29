@@ -28,13 +28,13 @@ export default function PassportPage() {
             <Card key={c.slug} className="p-4">
               <div className="flex items-end justify-between">
                 <h2 className="font-display text-2xl font-bold uppercase tracking-wide">{c.name}</h2>
-                <p className="font-display text-xl font-semibold"><span className="text-purple">{c.visited}</span><span className="text-ink-faint"> / {c.total}</span></p>
+                <p className="font-display text-xl font-semibold"><span className="text-purple-ink">{c.visited}</span><span className="text-ink-faint"> / {c.total}</span></p>
               </div>
               <ProgressBar className="mt-2" value={c.visited / Math.max(1, c.total)} tone="purple" label={`${c.name} passport progress`} />
               <p className="t-caption mt-1.5">{c.available} places on LIBO so far — more joining every week.</p>
               <ul className="mt-3 flex flex-wrap gap-2">
                 {c.neighborhoods.map((n) => (
-                  <li key={n.slug} className={`inline-flex items-center gap-1.5 rounded-chip px-3 py-1.5 text-xs font-semibold ${n.visited >= n.total ? "bg-purple text-white" : n.visited ? "bg-purple-soft text-purple" : "bg-cream text-ink-soft"}`}>
+                  <li key={n.slug} className={`inline-flex items-center gap-1.5 rounded-chip px-3 py-1.5 text-xs font-semibold ${n.visited >= n.total ? "bg-purple text-white" : n.visited ? "bg-purple-soft text-purple-ink" : "bg-cream text-ink-soft"}`}>
                     {n.visited >= n.total ? <Stamp className="size-3.5" aria-hidden /> : <MapPin className="size-3.5" aria-hidden />} {n.name} {n.visited}/{n.total}
                   </li>
                 ))}

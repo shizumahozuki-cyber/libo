@@ -1,13 +1,11 @@
 "use client";
 import * as maplibregl from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
-import { HOME_REGION, mapProtocol } from "@/services/map/pack";
 import type { BusinessSummaryDTO } from "@/types/dto";
 import { trackClient } from "@/lib/analytics-client";
+import { createMap, PITCH } from "./create";
 import { declutter } from "./declutter";
-import { landmarkImages } from "./landmarks";
 import { markerElement, markerKey, markerPriority, userElement } from "./markers";
-import { liboMapStyle } from "./style";
 
 type LatLng = { lat: number; lng: number };
 /** The little the rest of the app needs from a map. Only this file knows about MapLibre. */
@@ -29,10 +27,6 @@ export interface LiboMapProps {
   onTilesFailed?: () => void;
 }
 
-const PITCH = 46;
-/** Labels are drawn with the app's own fonts, so they have to be there before the first draw. */
-const fonts = () => Promise.race([Promise.all(['600 24px "Fredoka Variable"', '600 24px "Plus Jakarta Sans Variable"'].map((f) => document.fonts.load(f, "Añ"))), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
-
 export default function LiboMap({ center, zoom = 15.2, places, selectedId, onSelect, user, onMoveEnd, onReady, onTilesFailed }: LiboMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibregl.Map | null>(null);
@@ -47,40 +41,13 @@ export default function LiboMap({ center, zoom = 15.2, places, selectedId, onSel
     let live = true;
     let m: maplibregl.Map | null = null;
     const pinsNow = pins.current;
-    void fonts().then(() => {
-      if (!live || !box.current) return;
-      const [w, s, e, n] = HOME_REGION.bounds;
-      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      try {
-        maplibregl.addProtocol("pmtiles", mapProtocol().tile);
-        m = new maplibregl.Map({
-          container: box.current,
-          style: liboMapStyle(),
-          center: [center.lng, center.lat],
-          zoom,
-          pitch: PITCH,
-          maxPitch: 60,
-          minZoom: 8.8,
-          maxZoom: 18.4,
-          maxBounds: [[w - 0.25, s - 0.25], [e + 0.25, n + 0.25]],
-          canvasContextAttributes: { antialias: true },
-          attributionControl: false,
-          fadeDuration: calm ? 0 : 200,
-        });
-      } catch {
-        cb.current.onTilesFailed?.();
-        return;
-      }
-      const it = m;
-      it.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
+    if (!box.current) return;
+    void createMap(box.current, { center, zoom, still: () => live }).then((made) => {
+      if (!live) return made?.remove();
+      if (!made) return cb.current.onTilesFailed?.();
+      m = made;
+      const it = made;
       it.on("error", (ev) => /Map pack/.test(ev.error?.message ?? "") && cb.current.onTilesFailed?.());
-      it.on("styleimagemissing", (ev) => {
-        const found = landmarkImages().find((x) => x.id === ev.id);
-        if (!found) return;
-        const img = new Image(104, 104);
-        img.onload = () => live && !it.hasImage(found.id) && it.addImage(found.id, img, { pixelRatio: 2 });
-        img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(found.svg)}`;
-      });
       it.on("click", () => cb.current.onSelect(null));
       const emit = () => {
         const c = it.getCenter();

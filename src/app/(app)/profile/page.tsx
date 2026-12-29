@@ -42,7 +42,7 @@ export default function ProfilePage() {
           <Avatar name={m.profile.displayName} src={m.profile.avatarUrl} size={76} ring />
           <div className="min-w-0 flex-1">
             <h1 className="t-heading truncate uppercase tracking-wide">{m.profile.displayName}</h1>
-            <p className="font-display text-base font-semibold text-orange-deep">Level {m.level.level} {m.level.title}</p>
+            <p className="font-display text-base font-semibold text-orange-ink">Level {m.level.level} {m.level.title}</p>
             <p className="t-caption">@{m.profile.username}{m.profile.city ? ` · ${m.profile.city.name}` : ""}</p>
           </div>
           {m.activeKin && (
@@ -82,7 +82,7 @@ export default function ProfilePage() {
 
       {/* Kins */}
       <section className="mt-7">
-        <SectionHeader title="Kin collection" subtitle={kins.data ? `${kins.data.owned} of ${kins.data.total} found` : undefined} action={<Link href="/kins" className="text-sm font-semibold text-orange-deep">See all</Link>} />
+        <SectionHeader title="Kin collection" subtitle={kins.data ? `${kins.data.owned} of ${kins.data.total} found` : undefined} action={<Link href="/kins" className="text-sm font-semibold text-orange-ink">See all</Link>} />
         <div className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
           {owned.map(({ species, owned: o }) => {
             const evo = species.evolutions.find((e) => e.stage === o!.stage) ?? species.evolutions[0]!;
@@ -128,7 +128,7 @@ export default function ProfilePage() {
           {activity.data?.items.slice(0, 8).map((a) => (
             <div key={a.id} className="flex items-center justify-between gap-3 py-3">
               <div className="min-w-0"><p className="truncate text-sm font-semibold">{a.reason}</p><p className="t-caption">{timeAgo(a.createdAt)}</p></div>
-              <span className="shrink-0 font-display font-bold text-teal-deep">+{a.amount}</span>
+              <span className="shrink-0 font-display font-bold text-teal-ink">+{a.amount}</span>
             </div>
           ))}
           {activity.data?.items.length === 0 && <p className="t-caption py-4">No XP yet — your first check-in is waiting.</p>}

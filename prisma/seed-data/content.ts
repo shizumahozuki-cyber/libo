@@ -335,11 +335,13 @@ export interface DemoReward {
   resetsKin?: boolean;
   inventory: number | null;
   validityDays: number | null;
+  /** What one costs the owner to make, in centavos. */
+  costCents?: number;
 }
 
 export const REWARDS: DemoReward[] = [
-  { key: "moonlight-signature", business: "moonlight-cafe", kin: "bigbrew", resetsKin: true, title: "Free Moonlight Signature", description: "Max out Bigbrew and your next Moonlight Signature is on us.", terms: "One drink per Kin journey. Dine-in or take-out. Not combinable with other promos.", requirement: { type: "kin_level", level: 10 }, inventory: 100, validityDays: 30 },
-  { key: "moonlight-pastry", business: "moonlight-cafe", title: "10% off pastries", description: "Thanks for coming back! Enjoy 10% off any pastry.", terms: "Single use. Pastries only.", requirement: { type: "visits", count: 3 }, inventory: null, validityDays: 30 },
+  { key: "moonlight-signature", business: "moonlight-cafe", kin: "bigbrew", resetsKin: true, costCents: 5500, title: "Free Moonlight Signature", description: "Max out Bigbrew and your next Moonlight Signature is on us.", terms: "One drink per Kin journey. Dine-in or take-out. Not combinable with other promos.", requirement: { type: "kin_level", level: 10 }, inventory: 100, validityDays: 30 },
+  { key: "moonlight-pastry", business: "moonlight-cafe", costCents: 700, title: "10% off pastries", description: "Thanks for coming back! Enjoy 10% off any pastry.", terms: "Single use. Pastries only.", requirement: { type: "visits", count: 3 }, inventory: null, validityDays: 30 },
   { key: "lola-angko", business: "lola-nenas-kitchen", kin: "askal", resetsKin: true, title: "Free angko with any meal", description: "Raise Askal to level 10 for a plate of Lola's famous angko.", terms: "With any main course. One per Kin journey.", requirement: { type: "kin_level", level: 10 }, inventory: 200, validityDays: 30 },
   { key: "nightowl-fries", business: "night-owl-bagasbas", kin: "butiki", title: "Bottomless kamote fries", description: "Reach Butiki level 5 for a bottomless basket on your next visit.", terms: "For the table, one evening. 21+ venue.", requirement: { type: "kin_level", level: 5 }, inventory: 150, validityDays: 21 },
   { key: "alon-lesson", business: "alon-surf-club", title: "Free surf lesson for a friend", description: "Bring a friend and their first lesson is on us.", terms: "Booking required. Depends on the waves.", requirement: { type: "visits", count: 2 }, inventory: 80, validityDays: 45 },
@@ -422,6 +424,38 @@ export const EXPLORERS = [
   { email: "enzo@demo.libo.app", username: "enzo", displayName: "Enzo", city: "labo", interests: ["gaming", "entertainment"], bio: null },
   { email: "kat@demo.libo.app", username: "kat", displayName: "Kat", city: "daet", interests: ["travel", "arts"], bio: "Heritage nerd." },
   { email: "luis@demo.libo.app", username: "luis", displayName: "Luis", city: "mercedes", interests: ["food", "shopping"], bio: null },
+];
+
+/**
+ * Moonlight Café's crowd, so its weekly report has a story to tell: a few people who practically
+ * live there, some weekly regulars, and new faces every week. `since` = weeks ago they first came,
+ * `days` = the weekdays they tend to come (0 = Sunday), `skip` = every how many visits they miss one.
+ */
+export const MOONLIGHT_CROWD: { name: string; since: number; days: number[]; skip?: number; last?: number }[] = [
+  { name: "Ana", since: 8, days: [5, 1], skip: 7 },
+  { name: "Ben", since: 7, days: [6, 3], skip: 5 },
+  { name: "Carla", since: 6, days: [5, 0] },
+  { name: "Dino", since: 6, days: [4, 6], skip: 6 },
+  { name: "Ella", since: 7, days: [6] },
+  { name: "Franco", since: 6, days: [5], skip: 4 },
+  { name: "Gia", since: 5, days: [0] },
+  { name: "Hans", since: 5, days: [6], skip: 4 },
+  { name: "Iya", since: 4, days: [5, 3], skip: 3 },
+  { name: "Jun", since: 4, days: [1] },
+  { name: "Kim", since: 4, days: [6] },
+  { name: "Leo", since: 3, days: [5, 6] },
+  { name: "Mara", since: 3, days: [0, 4] },
+  { name: "Nico", since: 2, days: [6, 1] },
+  { name: "Olive", since: 2, days: [5] },
+  { name: "Pia", since: 2, days: [4, 0] },
+  { name: "Ramil", since: 1, days: [5, 6] },
+  { name: "Tess", since: 1, days: [6] },
+  { name: "Una", since: 1, days: [3, 5] },
+  { name: "Vic", since: 1, days: [0] },
+  { name: "Wena", since: 0, days: [1] },
+  { name: "Yoyo", since: 0, days: [1, 5] },
+  { name: "Lito", since: 6, days: [6], last: 4 },
+  { name: "Sol", since: 5, days: [5], last: 3 },
 ];
 
 export const REVIEWS: { business: string; by: string; rating: number; body: string }[] = [

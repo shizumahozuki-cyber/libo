@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { KinConfig } from "./config";
+import { DEFAULT_GAME_CONFIG, type KinConfig } from "./config";
 
 export const RARITIES = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "LIMITED"] as const;
 export type RarityName = (typeof RARITIES)[number];
@@ -110,6 +110,12 @@ export interface EvolutionStageDef {
   stage: number;
   minLevel: number;
   name: string;
+}
+
+/** How many visits it takes to raise a new Kin to `level`, before any bonuses. */
+export function visitsToKinLevel(level: number, cfg: KinConfig = DEFAULT_GAME_CONFIG.kin): number {
+  const need = kinXpRequiredForLevel(level, cfg) - cfg.xpFirstVisit;
+  return need <= 0 ? 1 : 1 + Math.ceil(need / cfg.xpPerVisit);
 }
 
 export function stageForLevel(level: number, stages: EvolutionStageDef[]): EvolutionStageDef {

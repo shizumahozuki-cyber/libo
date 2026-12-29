@@ -71,7 +71,7 @@ function Businesses() {
             <thead><tr className="border-b border-line text-left text-ink-soft"><th className="p-3">Business</th><th>Owner / contact</th><th>Location</th><th>Submitted</th><th className="p-3 text-right">Actions</th></tr></thead>
             <tbody>{q.data.items.map((b) => (
               <tr key={b.id} className="border-b border-line align-top">
-                <td className="p-3"><p className="font-semibold">{b.name} {b.isDemo && <Pill>Demo</Pill>}</p><p className="t-caption">{b.legalName} · {b.category.name}</p>{b.statusReason && <p className="t-caption text-danger">{b.statusReason}</p>}</td>
+                <td className="p-3"><p className="font-semibold">{b.name} {b.isDemo && <Pill>Demo</Pill>}</p><p className="t-caption">{b.legalName} · {b.category.name}</p>{b.statusReason && <p className="t-caption text-danger-ink">{b.statusReason}</p>}</td>
                 <td className="py-3"><p>{b.socialLinks.ownerName ?? "—"}</p><p className="t-caption">{b.owner.email} · {b.phone}</p></td>
                 <td className="py-3"><p>{b.city.name}</p><p className="t-caption">{b.locations[0]?.address}</p></td>
                 <td className="py-3 text-ink-soft">{timeAgo(b.createdAt)}</td>

@@ -37,7 +37,7 @@ export default function RewardsPage() {
                   <div className="flex items-center gap-3 bg-gradient-to-r from-orange-soft to-white p-4">
                     <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-coral text-white shadow-[0_4px_0_#d64d30]"><Gift className="size-7" aria-hidden /></span>
                     <div className="min-w-0 flex-1">
-                      <p className="t-badge text-orange-deep">{e.reward.business?.name}</p>
+                      <p className="t-badge text-orange-ink">{e.reward.business?.name}</p>
                       <h3 className="font-display text-lg font-semibold leading-tight">{e.reward.title}</h3>
                       <p className="t-caption">{e.reward.description}</p>
                     </div>
@@ -71,7 +71,7 @@ export default function RewardsPage() {
                       <ProgressBar value={p.current / p.target} height={8} label={p.label} />
                     </div>
                   ))}
-                  {l.reward.business && <Link href={`/place/${l.reward.business.slug}`} className="mt-3 inline-block text-sm font-semibold text-orange-deep">Visit {l.reward.business.name} →</Link>}
+                  {l.reward.business && <Link href={`/place/${l.reward.business.slug}`} className="mt-3 inline-block text-sm font-semibold text-orange-ink">Visit {l.reward.business.name} →</Link>}
                 </Card>
               ))
             ) : (

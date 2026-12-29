@@ -75,7 +75,7 @@ Engagement: `Event`, `EventParticipation`, `Campaign`, `Collection`, `Collection
 ## 4. Routes
 
 Consumer pages: `/` (splash → redirect), `/welcome`, `/signup`, `/login`, `/forgot-password`, `/reset-password`, `/verify-email`, `/onboarding`, `/map`, `/explore`, `/quests`, `/rewards`, `/profile`, `/place/[slug]`, `/kins`, `/kins/[id]`, `/passport`, `/leaderboard`, `/notifications`, `/settings`.
-Business: `/business` (dashboard), `/business/register`, `/business/profile`, `/business/kin`, `/business/rewards`, `/business/quests`, `/business/events`, `/business/redeem`, `/business/checkin-code`, `/business/analytics`.
+Business: `/business` (dashboard), `/business/register`, `/business/profile`, `/business/kin`, `/business/rewards`, `/business/quests`, `/business/events`, `/business/redeem`, `/business/checkin-code`, `/business/report`, `/business/poster`, `/business/analytics`.
 Admin: `/admin`, `/admin/businesses`, `/admin/reports`, `/admin/config`, `/admin/users`.
 
 API (all JSON, zod-validated): `auth/*`, `GET businesses/nearby`, `GET businesses/search`, `GET businesses/:id`, `POST checkins`, `GET kins`, `GET kins/:id`, `POST kins/:id/activate`, `GET quests`, `POST quests/:id/claim`, `GET rewards`, `POST rewards/:id/redeem`, `GET profile`, `PATCH profile`, `GET leaderboards`, `GET explore`, `GET notifications`, `POST reports`, `POST collections/save`, business: `POST businesses`, `PATCH businesses/:id`, `POST businesses/:id/rewards|quests|events|kin|media`, `GET businesses/:id/analytics`, `GET businesses/:id/checkin-code`, `POST businesses/:id/redemptions/verify`; admin: `PATCH admin/businesses/:id/status`, `PATCH admin/config`, `PATCH admin/reports/:id`.
@@ -122,4 +122,4 @@ Button, IconButton, Card, BusinessCard, KinCard, QuestCard, RewardCard, Badge, A
 | OAuth | Google OAuth code flow (needs client id/secret) | Apple: INTEGRATION REQUIRED |
 | Push | In-app notifications | INTEGRATION REQUIRED: Web Push / FCM / APNs |
 | Rate limit | In-memory fixed window | INTEGRATION REQUIRED: Redis for multi-instance |
-| QR scanning | Business types the 6-char code | TODO: camera scanning via BarcodeDetector |
+| QR scanning | Camera scanning built in (the phone's own reader, with `jsqr` where a browser has none); typing the code still works | None |

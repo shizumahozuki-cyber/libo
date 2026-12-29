@@ -37,7 +37,7 @@ export default function ForgotPage() {
         <form onSubmit={submit} className="mt-6 space-y-4">
           <p className="t-body text-center text-ink-soft">Enter your email and we'll send you a link to reset it.</p>
           <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} icon={<Mail className="size-5" />} />
-          {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+          {error && <p role="alert" className="text-sm font-medium text-danger-ink">{error}</p>}
           <Button type="submit" size="lg" block loading={loading}>Send reset link</Button>
         </form>
       )}

@@ -238,7 +238,8 @@ export async function verifyRedemption(staff: SessionUser, businessId: string, i
     const ur = await tx.userReward.updateMany({ where: { id: red.userRewardId, status: "UNLOCKED" }, data: { status: "REDEEMED", redeemedAt: now } });
     if (ur.count !== 1) throw new AppError("NOT_REDEEMABLE", "This reward is no longer redeemable.", 409);
     const inv = await tx.reward.updateMany({
-      where: { id: red.rewardId, OR: [{ inventory: null }, { redeemedCount: { lt: red.reward.inventory ?? Number.MAX_SAFE_INTEGER } }] },
+      // Unlimited rewards have no count to compare with; limited ones stop exactly at the limit, even with two phones scanning.
+      where: { id: red.rewardId, ...(red.reward.inventory === null ? { inventory: null } : { redeemedCount: { lt: red.reward.inventory } }) },
       data: { redeemedCount: { increment: 1 } },
     });
     if (inv.count !== 1) throw new AppError("OUT_OF_STOCK", "This reward is out of stock.", 409);

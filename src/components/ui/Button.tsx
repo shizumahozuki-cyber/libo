@@ -7,12 +7,12 @@ type Variant = "primary" | "secondary" | "dark" | "teal" | "ghost" | "danger";
 type Size = "sm" | "md" | "lg";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-orange text-white shadow-press hover:brightness-105 active:translate-y-[3px] active:shadow-none",
-  teal: "bg-teal text-white shadow-press-teal hover:brightness-105 active:translate-y-[3px] active:shadow-none",
+  primary: "bg-orange text-dark shadow-press hover:brightness-105 active:translate-y-[3px] active:shadow-none",
+  teal: "bg-teal text-dark shadow-press-teal hover:brightness-105 active:translate-y-[3px] active:shadow-none",
   dark: "bg-dark text-cream shadow-press-dark active:translate-y-[3px] active:shadow-none",
   secondary: "bg-white text-ink border-2 border-line hover:border-orange/50 active:bg-cream",
   ghost: "bg-transparent text-ink hover:bg-ink/5",
-  danger: "bg-danger text-white hover:brightness-105",
+  danger: "bg-[#c9363b] text-white hover:brightness-105",
 };
 const sizes: Record<Size, string> = {
   sm: "h-9 px-4 text-sm rounded-xl gap-1.5",

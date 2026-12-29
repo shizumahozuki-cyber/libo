@@ -6,6 +6,7 @@ import { defineConfig, devices } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "tests/prototype",
+  globalSetup: "./tests/prototype/global-setup.ts",
   timeout: 60_000,
   workers: 2,
   fullyParallel: true,
@@ -18,6 +19,7 @@ export default defineConfig({
     // The map needs WebGL; test machines have no graphics card, so it is drawn in software.
     launchOptions: { args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"], ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}) },
     trace: "off",
+    screenshot: "only-on-failure",
   },
   webServer: {
     command: "npx vite build --config prototype/vite.config.ts && npx vite preview --config prototype/vite.config.ts --port 4173 --strictPort",

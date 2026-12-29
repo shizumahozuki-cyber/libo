@@ -2,25 +2,38 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { BarChart3, CalendarDays, Gift, LayoutDashboard, QrCode, ScanLine, ScrollText, Sparkles, Store, ArrowLeft } from "lucide-react";
+import { ArrowLeft, BarChart3, CalendarDays, ChartNoAxesColumn, CircleHelp, Gift, LayoutGrid, Printer, QrCode, ScanLine, ScrollText, Sparkles, Store, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useActiveBusiness } from "./useActiveBusiness";
+import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { useActiveBusiness } from "./useActiveBusiness";
 
-const NAV = [
-  { href: "/business", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/business/redeem", label: "Redeem", icon: ScanLine },
-  { href: "/business/checkin-code", label: "Check-in code", icon: QrCode },
-  { href: "/business/profile", label: "Profile", icon: Store },
-  { href: "/business/kin", label: "Kin", icon: Sparkles },
+interface Item { href: string; label: string; icon: LucideIcon; about?: string }
+
+/** What an owner opens every day. On a phone these are the bottom bar, with scanning in the middle. */
+const DAILY: Item[] = [
+  { href: "/business", label: "Home", icon: Store },
+  { href: "/business/report", label: "Your week", icon: ChartNoAxesColumn },
+  { href: "/business/redeem", label: "Scan", icon: ScanLine },
   { href: "/business/rewards", label: "Rewards", icon: Gift },
-  { href: "/business/quests", label: "Quests", icon: ScrollText },
-  { href: "/business/events", label: "Events", icon: CalendarDays },
-  { href: "/business/analytics", label: "Analytics", icon: BarChart3 },
+];
+/** Things set up once and changed now and then. On a phone they live under "More". */
+export const SETUP: Item[] = [
+  { href: "/business/profile", label: "Photos and details", icon: LayoutGrid, about: "Pictures, opening hours, menu and contact" },
+  { href: "/business/kin", label: "Your Kin", icon: Sparkles, about: "The companion customers raise at your place" },
+  { href: "/business/poster", label: "Counter poster", icon: Printer, about: "Print it and put it where people order" },
+  { href: "/business/checkin-code", label: "Check-in code", icon: QrCode, about: "For customers whose phone can't find its location" },
+  { href: "/business/quests", label: "Quests", icon: ScrollText, about: "Small challenges, like visiting three times this month" },
+  { href: "/business/events", label: "Events", icon: CalendarDays, about: "Live music, markets, anything with a date" },
+  { href: "/business/analytics", label: "All numbers", icon: BarChart3, about: "Every count, day by day" },
+  { href: "/business/help", label: "Questions and answers", icon: CircleHelp, about: "Costs, cheating, staff and results" },
 ];
 
+const isOn = (path: string, href: string) => (href === "/business" ? path === href : path.startsWith(href));
+
 export function BusinessShell({ children }: { children: React.ReactNode }) {
+  const t = useT();
   const path = usePathname();
   const router = useRouter();
   const { list, all, active, select } = useActiveBusiness();
@@ -29,47 +42,58 @@ export function BusinessShell({ children }: { children: React.ReactNode }) {
     if (list.isSuccess && all.length === 0 && !onRegister) router.replace("/business/register");
   }, [list.isSuccess, all.length, onRegister, router]);
 
+  // Setting up a place is one task with its own full screen; menus would only be a way to get lost.
+  if (onRegister) return <div className="min-h-dvh bg-cream">{children}</div>;
+
+  const side = (items: Item[]) =>
+    items.map(({ href, label, icon: I }) => (
+      <Link key={href} href={href} aria-current={isOn(path, href) ? "page" : undefined} className={cn("flex items-center gap-3 rounded-2xl px-3 py-2.5 font-semibold", isOn(path, href) ? "bg-orange-soft text-orange-ink" : "text-ink-soft hover:bg-cream")}>
+        <I className="size-5" aria-hidden /> {t(label)}
+      </Link>
+    ));
+  const inMore = path.startsWith("/business/more") || SETUP.some((i) => isOn(path, i.href));
+
   return (
-    <div className="min-h-dvh bg-cream lg:flex">
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-line bg-white px-4 py-6 lg:flex lg:sticky lg:top-0 lg:h-dvh">
+    <div className="min-h-dvh bg-cream print:bg-white lg:flex">
+      <aside className="hidden w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-white px-4 py-6 print:hidden lg:sticky lg:top-0 lg:flex lg:h-dvh">
         <Logo size={32} />
-        <p className="t-badge mt-1 pl-1 text-teal-deep">for Business</p>
-        <nav className="mt-6 space-y-1" aria-label="Business">
-          {NAV.map(({ href, label, icon: I }) => {
-            const on = href === "/business" ? path === href : path.startsWith(href);
+        <nav className="mt-6 space-y-1" aria-label={t("Business")}>{side(DAILY)}</nav>
+        <nav className="mt-5 space-y-1 border-t border-line pt-5" aria-label={t("More")}>{side(SETUP)}</nav>
+        <Link href="/map" className="mt-auto flex items-center gap-2 px-3 pt-6 text-sm font-semibold text-ink-soft"><ArrowLeft className="size-4" aria-hidden /> {t("Explorer app")}</Link>
+      </aside>
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-20 bg-cream/95 pt-safe backdrop-blur print:hidden">
+          <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
+            <div className="lg:hidden"><Logo size={28} /></div>
+            <div className="ml-auto flex min-w-0 items-center gap-2">
+              {list.isPending ? <Skeleton className="h-10 w-40" /> : all.length > 1 ? (
+                <select aria-label={t("Choose a place")} value={active?.id} onChange={(e) => select(e.target.value)} className="h-11 min-w-0 rounded-xl border-2 border-line bg-white px-3 text-sm font-semibold">
+                  {all.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              ) : active ? <span className="truncate font-display font-semibold">{active.name}</span> : null}
+            </div>
+          </div>
+        </header>
+        <main className="mx-auto max-w-5xl px-4 pb-32 pt-3 lg:pb-10 print:max-w-none print:p-0">{children}</main>
+      </div>
+      <nav aria-label={t("Business")} className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white pb-safe print:hidden lg:hidden">
+        <div className="mx-auto grid max-w-lg grid-cols-5 px-1">
+          {[...DAILY, { href: "/business/more", label: "More", icon: LayoutGrid }].map(({ href, label, icon: I }) => {
+            const on = href === "/business/more" ? inMore : isOn(path, href);
+            const main = href === "/business/redeem";
             return (
-              <Link key={href} href={href} aria-current={on ? "page" : undefined} className={cn("flex items-center gap-3 rounded-2xl px-3 py-2.5 font-semibold", on ? "bg-orange-soft text-orange-deep" : "text-ink-soft hover:bg-cream")}>
-                <I className="size-5" aria-hidden /> {label}
+              <Link key={href} href={href} aria-current={on ? "page" : undefined} className={cn("flex min-h-16 flex-col items-center justify-end gap-1 pb-2 text-xs font-semibold", on ? "text-orange-ink" : "text-ink-soft")}>
+                {main ? (
+                  <span className="-mt-7 flex size-14 items-center justify-center rounded-full bg-orange text-dark shadow-press ring-4 ring-white"><I className="size-7" aria-hidden /></span>
+                ) : (
+                  <I className="size-6" strokeWidth={on ? 2.6 : 2} aria-hidden />
+                )}
+                {t(label)}
               </Link>
             );
           })}
-        </nav>
-        <Link href="/map" className="mt-auto flex items-center gap-2 px-3 text-sm font-semibold text-ink-soft"><ArrowLeft className="size-4" /> Explorer app</Link>
-      </aside>
-      <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 border-b border-line bg-cream/95 backdrop-blur pt-safe">
-          <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
-            <div className="lg:hidden"><Logo size={28} /></div>
-            <div className="ml-auto flex items-center gap-2">
-              {list.isPending ? <Skeleton className="h-10 w-40" /> : all.length > 1 ? (
-                <select aria-label="Choose business" value={active?.id} onChange={(e) => select(e.target.value)} className="h-10 rounded-xl border-2 border-line bg-white px-3 text-sm font-semibold">
-                  {all.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                </select>
-              ) : active ? <span className="font-display font-semibold">{active.name}</span> : null}
-              <Link href="/business/register" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold shadow-soft">+ Add</Link>
-            </div>
-          </div>
-          {!onRegister && (
-            <nav className="scrollbar-none mx-auto flex max-w-5xl gap-1 overflow-x-auto px-3 pb-2 lg:hidden" aria-label="Business">
-              {NAV.map(({ href, label }) => {
-                const on = href === "/business" ? path === href : path.startsWith(href);
-                return <Link key={href} href={href} className={cn("shrink-0 rounded-chip px-3.5 py-2 text-sm font-semibold", on ? "bg-dark text-cream" : "bg-white text-ink-soft")}>{label}</Link>;
-              })}
-            </nav>
-          )}
-        </header>
-        <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
-      </div>
+        </div>
+      </nav>
     </div>
   );
 }

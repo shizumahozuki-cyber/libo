@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /** What gets shown to café owners has to work every time, so an app file is only published if these pass. */
 function collectErrors(page: Page) {
@@ -8,6 +8,14 @@ function collectErrors(page: Page) {
   // Everything ships inside the app: a phone with no signal must be able to run the whole demo.
   page.on("request", (r) => /^https?:/.test(r.url()) && new URL(r.url()).hostname !== "localhost" && errors.push(`outside request: ${r.url()}`));
   return errors;
+}
+
+/** Panels slide in. On a slow machine a tap can land while one is still moving and miss, so tap until it counts. */
+async function tapFor(button: Locator, result: Locator) {
+  await expect(async () => {
+    if (!(await result.isVisible())) await button.click({ timeout: 3_000 });
+    await expect(result).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 test("check in → Kin evolves → reward → staff confirm it → Kin starts again", async ({ page }) => {
@@ -34,8 +42,8 @@ test("check in → Kin evolves → reward → staff confirm it → Kin starts ag
 
   await page.goto("/rewards");
   await page.getByRole("button", { name: "Redeem" }).first().click();
-  await page.getByRole("button", { name: /show code/ }).click();
   const codeText = page.locator("p.font-display.text-4xl");
+  await tapFor(page.getByRole("button", { name: /show code/ }), codeText);
   await expect(codeText).toHaveText(/^[A-Z0-9]{6}$/);
   const code = (await codeText.innerText()).trim();
 
@@ -44,12 +52,12 @@ test("check in → Kin evolves → reward → staff confirm it → Kin starts ag
   await page.getByRole("button", { name: "Prototype menu" }).click();
   await page.getByRole("button", { name: /Business view/ }).click();
   await page.getByLabel("Redemption code").fill(code);
-  await page.getByRole("button", { name: "Verify code" }).click();
-  await expect(page.getByText("Valid — hand it over!")).toBeVisible();
-  await page.getByRole("button", { name: "Next explorer" }).click();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
+  await expect(page.getByText("Valid. Hand it over!")).toBeVisible();
+  await page.getByRole("button", { name: "Next customer" }).click();
   await page.getByLabel("Redemption code").fill(code);
-  await page.getByRole("button", { name: "Verify code" }).click();
-  await expect(page.locator("p[role=alert]")).toContainText(/already redeemed/i);
+  await page.getByRole("button", { name: "Check", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /already redeemed/i })).toBeVisible();
 
   await page.getByRole("button", { name: "Prototype menu" }).click();
   await page.getByRole("button", { name: /Explorer view/ }).click();

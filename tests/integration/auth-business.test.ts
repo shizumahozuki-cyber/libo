@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { login, requestPasswordReset, resetPassword, signup, verifyEmail } from "@/server/services/auth.service";
-import { registerBusiness, setBusinessKin, setBusinessStatus, updateBusiness, createReward } from "@/server/services/business-admin.service";
+import { registerBusiness, registerBusinessSchema, setBusinessKin, setBusinessStatus, updateBusiness, createReward } from "@/server/services/business-admin.service";
 import { asSession, db, makeUser } from "./world";
 
 afterAll(() => db.$disconnect());
@@ -60,5 +60,23 @@ describe("business onboarding", () => {
 
     const outsider = await makeUser("BUSINESS_OWNER");
     await expect(updateBusiness(asSession(outsider), b.id, { name: "Hacked" })).rejects.toThrow(/access/);
+  });
+
+  it("sets a place up in one go: the place, its Kin and its first reward", async () => {
+    await db.category.upsert({ where: { slug: "coffee" }, create: { slug: "coffee", name: "Coffee", icon: "coffee", color: "#000" }, update: {} });
+    await db.city.upsert({ where: { slug: "manila" }, create: { slug: "manila", name: "Manila", lat: 14.59, lng: 120.98 }, update: {} });
+    const s = asSession({ ...(await makeUser()), role: "USER" });
+    const input = { name: "Kape ni Ana", legalName: "Kape ni Ana", ownerName: "Ana", email: "ana@test.libo", phone: "+639170000000", categorySlug: "coffee", citySlug: "manila", address: "Test St, Manila", lat: 14.6, lng: 120.98, website: null, avgSpendCents: 15_000 };
+    const b = await registerBusiness(s, { ...input, kin: { templateKey: "brew", name: "Tasa" }, reward: { title: "Free coffee", after: "kin", inventory: 50, costCents: 4_000 } });
+    const saved = await db.business.findUniqueOrThrow({ where: { id: b.id }, include: { kinSpecies: { include: { evolutions: true } }, rewards: true } });
+    expect(saved.status).toBe("PENDING"); // nothing goes on the map before LIBO has checked it
+    expect(saved.kinSpecies[0]).toMatchObject({ name: "Tasa", rarity: "COMMON" });
+    expect(saved.kinSpecies[0]!.evolutions).toHaveLength(3);
+    expect(saved.rewards[0]).toMatchObject({ title: "Free coffee", resetsKin: true, costCents: 4_000, inventory: 50, requirement: { type: "kin_level", level: 10 } });
+    expect(saved.rewards[0]!.description).toContain("11 visits");
+
+    const simple = await registerBusiness(s, { ...input, name: "Second Shop", reward: { title: "10% off", after: 3, inventory: null, costCents: null } });
+    expect((await db.reward.findFirstOrThrow({ where: { businessId: simple.id } })).requirement).toEqual({ type: "visits", count: 3 });
+    expect(registerBusinessSchema.safeParse({ ...input, website: "", reward: { title: "Free coffee", after: "kin", inventory: null, costCents: null } }).success).toBe(false);
   });
 });

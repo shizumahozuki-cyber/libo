@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { takeNextStop } from "@/lib/next-stop";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, Camera, Check, MapPin, Navigation } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -52,7 +53,7 @@ export function Onboarding({ initial }: { initial: { displayName: string; userna
     if (locationEnabled) await request();
     try {
       const r = await api<{ next: string }>("/api/onboarding", { body: { displayName, username, citySlug: city, interests, avatarUrl, locationEnabled } });
-      router.replace(r.next);
+      router.replace(r.next === "/map" ? (takeNextStop() ?? r.next) : r.next);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Oops — LIBO hit a bump in the road.");
       if (e instanceof ApiError && /username/i.test(e.message)) setStep("you");
@@ -133,7 +134,7 @@ export function Onboarding({ initial }: { initial: { displayName: string; userna
             )}
           </motion.div>
         </AnimatePresence>
-        {error && <p role="alert" className="mb-3 rounded-2xl bg-danger-soft p-3 text-sm font-medium text-danger">{error}</p>}
+        {error && <p role="alert" className="mb-3 rounded-2xl bg-danger-soft p-3 text-sm font-medium text-danger-ink">{error}</p>}
         {step === "location" ? (
           <div className="space-y-2">
             <Button size="lg" block loading={saving} onClick={() => finish(true)} icon={<Navigation className="size-5" />}>Allow location & start</Button>

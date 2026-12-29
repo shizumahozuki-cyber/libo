@@ -38,7 +38,7 @@ export function QuestCard({ q }: { q: QuestDTO }) {
           <h3 className="mt-2 font-display text-lg font-semibold leading-tight">{q.title}</h3>
           <p className="t-caption mt-0.5">{q.description}</p>
           {q.business && (
-            <Link href={`/place/${q.business.slug}`} className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-orange-deep">
+            <Link href={`/place/${q.business.slug}`} className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-orange-ink">
               <Store className="size-3.5" aria-hidden /> {q.business.name}
             </Link>
           )}
@@ -66,7 +66,7 @@ export function QuestCard({ q }: { q: QuestDTO }) {
         </Button>
       )}
       {q.status === "CLAIMED" && (
-        <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-teal-deep"><CheckCircle2 className="size-4" aria-hidden /> Claimed</p>
+        <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-teal-ink"><CheckCircle2 className="size-4" aria-hidden /> Claimed</p>
       )}
     </motion.article>
   );

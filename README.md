@@ -45,7 +45,7 @@ All use the password `explore2026`.
 | Account | Email | What to try |
 |---|---|---|
 | Explorer | `jade@demo.libo.app` | Bigbrew is **one Moonlight Café check-in away from max level**. Check in → it evolves into Barista King → the Free Moonlight Signature reward unlocks → redeem it. |
-| Business | `owner@moonlight.demo.libo.app` | Verify Jade's code at **Business → Redeem**. Show the rotating check-in code. See analytics. |
+| Business | `owner@moonlight.demo.libo.app` | Scan Jade's reward code. See **Your week**. Print the counter poster. Set up a second café from scratch. |
 | Admin | `admin@demo.libo.app` | Verify the pending *Bayanihan Bakery*, review reports, edit the XP/level/check-in config. |
 
 **Not near Daet?** On a place page, open *Check in* and tap **Demo: simulate being here**. It only appears in demo mode. It feeds a simulated position into the same server-side validation that real GPS goes through; nothing is skipped.
@@ -69,12 +69,29 @@ All use the password `explore2026`.
 | Rewards: eligibility, unlock, secure redemption, ledger, Kin reset | ✅ |
 | Quests: daily, weekly, monthly, special, city, event, business, plus claiming | ✅ |
 | LIBO Passport, leaderboards | ✅ |
-| Business dashboard: register, profile/media, Kin templates, rewards, quests, events, redemption desk, check-in code, analytics | ✅ |
+| Business side: profile/media, Kin, rewards, quests, events, check-in code, all numbers | ✅ |
+| **For café owners:** set up in five short steps, scan reward codes with the camera, a one-page weekly report, a cost check for every reward, a counter poster in English and Filipino, and straight answers to the usual worries | ✅ See [For cafés and shops](#for-cafés-and-shops) |
+| Scanning a counter poster or in-store code with the phone's camera | ✅ |
 | Admin: verification queue, reports, game config, flagged check-ins, audit log | ✅ |
 | Social: follows (data model + leaderboard scope) | 🧱 Architecture only. Activity feed, likes and comments are not built. |
 | Push notifications | ⏳ In-app notifications work; push delivery is INTEGRATION REQUIRED |
 | Video and 360° business media | ⏳ INTEGRATION REQUIRED (images only) |
-| Camera QR scanning at the business desk | ⏳ TODO (staff type the 6-character code) |
+
+---
+
+## For cafés and shops
+
+Everything here answers something owners asked: *will I give away too much, is it more work for my staff, can people cheat, does it bring anyone?*
+
+| Screen | What it does |
+|---|---|
+| `/for-business` | The pitch, with answers to those four questions |
+| `/business/register` | Name, place on the map, a Kin, a reward, contact. The street is read off the map, and the reward step shows what it costs per visit before they agree to it. A person at LIBO still checks every new place. |
+| `/business/redeem` | Camera scanner for reward codes, with typing as the fallback. Each code works once, for 10 minutes. |
+| `/business/report` | "Your week": visits, new faces, who came back, the busiest day, what was given away and what it cost, check-ins LIBO turned down, and one idea for next week |
+| `/business/poster` | An A4 counter poster, in English or Filipino, full colour or save-ink. Print it or save it as a picture. |
+
+The numbers come from `src/lib/report.ts`, which is plain, tested code shared by the server and the phone demo. A poster's code is an ordinary link (`/c/<place>`): it opens the place ready to check in, and remembers it through sign-up for someone new.
 
 ---
 
@@ -91,9 +108,11 @@ All use the password `explore2026`.
 | Build the app file (needs the Android SDK) | `npm run proto:apk` |
 | Refresh its demo data from a seeded, running server | `node prototype/scripts/capture.mjs` |
 
+**Showing it to an owner.** Tap **Own a café or shop?** on the first screen and put *their* café on the map: it appears on the real street with its own Kin and reward, and can be visited straight away. With two phones, one can be the customer and the other the counter: the café's phone really scans the reward code on the customer's screen. The two phones don't talk to each other, so finish on the customer's phone with **The café scanned my code** in the purple menu.
+
 The demo never goes stale: its dates slide forward so it always opens as if it was set up yesterday (`prototype/src/mock/time.ts`), and it needs no internet at all.
 
-It is for demos only. Everything runs on the phone, so nothing in it is secure; the real app decides everything on the server.
+It is for demos only. Everything runs on the phone, so nothing in it is secure; the real app decides everything on the server. Its posters open this repository's download page, because LIBO has no web address of its own yet (`prototype/src/shims/public-url.ts`).
 
 ---
 
@@ -169,7 +188,7 @@ src/
   components/ui/           design system: Button, Card, BottomSheet, Modal, Tabs, Chip, ProgressBar/XPBar, Toast, Skeleton, Empty/ErrorState…
   features/                map, businesses, checkins, kins (+ original art), quests, rewards, business, auth, location, moderation
   lib/game/                pure, unit-tested engines
-  lib/                     API client, providers, analytics client, Kin templates, formatting
+  lib/                     API client, providers, analytics client, Kin templates, weekly report, code scanning, formatting
   server/                  env, db, auth/session, rbac, rate-limit, http wrapper, adapters, services
   services/map/            the map files and regions
   theme/tokens.ts          JS access to design tokens (source of truth: app/globals.css @theme)
@@ -225,9 +244,9 @@ The seed is **idempotent**: it removes previous demo content, including any user
 
 | Suite | Command | What it covers |
 |---|---|---|
-| Unit (60) | `npm test` | Map clutter and coverage, demo dates, XP calculation, level curve, Kin levels/evolution/abilities and caps, quest progress and period keys, reward eligibility, check-in validation and anti-cheat, streaks, badges, opening hours |
-| Integration (16) | `npm run test:integration` | Real services against a dedicated `libo_test` database: the check-in loop and ledger consistency, rejection, cooldown and daily cap, impossible travel, in-store codes, idempotent retries, concurrent submissions, quest claiming, Max Kin → reward → redemption → reset → repeat, staff RBAC, code expiry and invalidation, inventory, signup/verify/login/reset, business registration → verification → Kin → reward |
-| Prototype (2) | `npm run test:prototype` | The Android demo loop from the map to Kin reset, every screen opening without errors, and no request ever leaving the phone. |
+| Unit (72) | `npm test` | The weekly report and reward costs, map clutter and coverage, demo dates, XP calculation, level curve, Kin levels/evolution/abilities and caps, quest progress and period keys, reward eligibility, check-in validation and anti-cheat, streaks, badges, opening hours |
+| Integration (19) | `npm run test:integration` | Real services against a dedicated `libo_test` database: the check-in loop and ledger consistency, rejection, cooldown and daily cap, impossible travel, in-store codes, idempotent retries, concurrent submissions, quest claiming, Max Kin → reward → redemption → reset → repeat, staff RBAC, code expiry and invalidation, inventory, signup/verify/login/reset, business registration → verification → Kin → reward, setting a place up in one go, the owner's week |
+| Prototype (5) | `npm run test:prototype` | The Android demo loop from the map to Kin reset, an owner setting up their own café and its first customer, a camera reading a code from another phone, the weekly report, every screen opening without errors, and no request ever leaving the phone. |
 | E2E (4) | `npm run test:e2e` | Registration → onboarding, also on a slow connection; new explorer Discover → Check-in → XP → Kin; Max Kin → Reward → staff redemption (with reuse rejected) → Kin reset. Re-seeds first. |
 
 Create the test database first with `createdb libo_test` (or set `TEST_DATABASE_URL`). The integration setup refuses to run against a database whose URL doesn't contain `test`. For E2E with a preinstalled Chromium, set `PW_CHROMIUM_PATH`.
@@ -282,6 +301,6 @@ Tokens live in `src/app/globals.css` (`@theme`): LIBO Orange `#FF7A24`, Coral `#
 
 - **Phase 7, Social:** follow UI, activity feed, friend leaderboards, likes and comments, shared and group check-ins (which activate the `group_bonus` ability)
 - **Phase 8, Advanced:** campaign tooling (XP multipliers, limited Kin drops), seasonal collections, passport completion rewards, chains and multi-location tools
-- Push notifications, camera QR scanning, video/360° media, S3 storage, PostHog, Apple sign-in
+- Push notifications, video/360° media, S3 storage, PostHog, Apple sign-in
 - Native shells (Expo) reusing `src/lib/game` and the `/api` contract
 - Business subscriptions and promoted discovery. The consumer experience stays free and never pay-to-win.
