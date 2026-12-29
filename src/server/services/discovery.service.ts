@@ -2,12 +2,13 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { RARITY_ORDER, type LatLng } from "@/lib/game";
 import type { BusinessSummaryDTO, EventDTO } from "@/types/dto";
+import { HOME_REGION } from "@/services/map/pack";
 import { db } from "../db";
 import { publishedWhere, summaryInclude, toEventDTO, toSummaries, applyFilters, type NearbyFilters } from "./business.service";
 
 /**
  * Search understands plain names plus a few natural intents:
- * "near me", "rare kins", "with rewards", "open now", "new", "things to do", "cafes in Makati".
+ * "near me", "rare kins", "with rewards", "open now", "new", "things to do", "cafes in Daet".
  */
 interface ParsedQuery {
   text: string;
@@ -113,7 +114,7 @@ const DEFAULT_SUGGESTIONS = [
   { kind: "query" as const, label: "Coffee near me", query: "coffee near me" },
   { kind: "query" as const, label: "Restaurants with rewards", query: "restaurants with rewards" },
   { kind: "query" as const, label: "Rare Kins", query: "rare kins" },
-  { kind: "query" as const, label: "Cafés in Makati", query: "cafes in makati" },
+  { kind: "query" as const, label: "Cafés in Daet", query: "cafes in daet" },
   { kind: "query" as const, label: "Things to do", query: "things to do" },
 ];
 
@@ -140,7 +141,7 @@ export async function exploreFeed(userId: string | null, origin: LatLng | null) 
 
   const byDistance = [...all].sort((a, b) => (a.distanceM ?? 1e12) - (b.distanceM ?? 1e12));
   const sections: ExploreSection[] = [
-    { key: "near", title: "Near You", subtitle: origin ? "A short walk away" : "Around Metro Manila", items: byDistance.slice(0, 10) },
+    { key: "near", title: "Near You", subtitle: origin ? "A short walk away" : `Around ${HOME_REGION.name}`, items: byDistance.slice(0, 10) },
     { key: "for-you", title: "For You", subtitle: interests.length ? "Picked from your interests" : "Explorer favourites", items: all.filter((b) => !b.visited && (!interests.length || interests.includes(b.category.slug))).sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0)).slice(0, 10) },
     { key: "trending", title: "Trending", subtitle: "Most visited in the last two weeks", items: [...all].sort((a, b) => (trend.get(b.id) ?? 0) - (trend.get(a.id) ?? 0)).filter((b) => (trend.get(b.id) ?? 0) > 0).slice(0, 10) },
     { key: "rewards", title: "Rewards Near You", subtitle: "Real perks waiting to be unlocked", items: byDistance.filter((b) => b.rewardTitle).slice(0, 10) },

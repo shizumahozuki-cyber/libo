@@ -1,5 +1,4 @@
 "use client";
-import L from "leaflet";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CalendarDays, Check, Gift, ScrollText } from "lucide-react";
 import { KinArt } from "@/features/kins/art/KinArt";
@@ -8,9 +7,9 @@ import type { BusinessSummaryDTO } from "@/types/dto";
 import { RARITY_ORDER } from "@/lib/game/kin";
 
 /**
- * Marker visuals. Each place gets exactly one primary marker type, chosen by what
- * matters most to an explorer: Rare Kin > Kin > Event > Reward > Quest > plain pin.
- * Secondary signals (event, reward, quest, visited) appear as corner badges.
+ * What stands on the map. A place with a Kin shows the Kin itself, standing on a small
+ * disc in its rarity colour; every other place is a little shop sign. Secondary signals
+ * (event, reward, quest, visited) are corner badges. Styles live in globals.css (.lm-*).
  */
 export type MarkerKind = "rare-kin" | "event" | "kin" | "reward" | "quest" | "business";
 
@@ -23,76 +22,69 @@ export function markerKind(b: BusinessSummaryDTO): MarkerKind {
   return "business";
 }
 
-const RARITY_RING: Record<string, string> = { COMMON: "#8c9a93", UNCOMMON: "#43b7a5", RARE: "#3d8bff", EPIC: "#8b6cff", LEGENDARY: "#ffb020", LIMITED: "#ff6b4a" };
-const cache = new Map<string, L.DivIcon>();
+/** Who keeps their spot when two markers would overlap. */
+export function markerPriority(b: BusinessSummaryDTO): number {
+  return (b.kin ? 100 + RARITY_ORDER[b.kin.rarity] * 10 : 0) + (b.hasEvent ? 6 : 0) + (b.rewardTitle ? 5 : 0) + (b.hasQuest ? 2 : 0);
+}
 
-function Pin({ b, selected }: { b: BusinessSummaryDTO; selected: boolean }) {
+const describe = (b: BusinessSummaryDTO) =>
+  [`${b.name}, ${b.category.name}`, b.kin && `${b.kin.name} lives here`, b.rewardTitle && "has a reward", b.hasEvent && "has an event", b.visited && "visited"].filter(Boolean).join(", ");
+
+/** Same place, same look → same key, so unchanged markers are never rebuilt. */
+export const markerKey = (b: BusinessSummaryDTO) => [b.id, markerKind(b), b.visited, b.kin?.artworkKey, b.hasEvent, Boolean(b.rewardTitle), b.hasQuest].join(":");
+
+function Badge({ b, kind }: { b: BusinessSummaryDTO; kind: MarkerKind }) {
+  const p = { size: 12, color: "#fff", strokeWidth: 2.6 };
+  if (b.hasEvent && kind !== "event") return <span className="lm-badge bg-orange"><CalendarDays {...p} /></span>;
+  if (b.rewardTitle) return <span className="lm-badge bg-coral"><Gift {...p} /></span>;
+  if (b.hasQuest) return <span className="lm-badge bg-purple"><ScrollText {...p} /></span>;
+  return null;
+}
+
+function Look({ b }: { b: BusinessSummaryDTO }) {
   const kind = markerKind(b);
-  const size = selected ? 1.18 : 1;
-  const corner =
-    b.hasEvent && kind !== "event" ? { bg: "#FF7A24", el: <CalendarDays size={12} color="#fff" strokeWidth={2.6} /> } :
-    b.rewardTitle && kind !== "reward" ? { bg: "#FF6B4A", el: <Gift size={12} color="#fff" strokeWidth={2.6} /> } :
-    kind === "reward" ? { bg: "#FF6B4A", el: <Gift size={12} color="#fff" strokeWidth={2.6} /> } :
-    kind === "quest" || b.hasQuest ? { bg: "#8B6CFF", el: <ScrollText size={12} color="#fff" strokeWidth={2.6} /> } : null;
-  const Corner = corner ? (
-    <div style={{ position: "absolute", right: -4, top: -4, width: 20, height: 20, borderRadius: 999, background: corner.bg, border: "2px solid #fff", display: "flex", alignItems: "center", justifyContent: "center" }}>{corner.el}</div>
-  ) : null;
-
-  if (kind === "kin" || kind === "rare-kin") {
-    const ring = RARITY_RING[b.kin!.rarity] ?? "#8c9a93";
+  const seen = b.visited ? <span className="lm-seen bg-teal"><Check size={11} color="#fff" strokeWidth={3.4} /></span> : null;
+  if (b.kin) {
     return (
-      <div style={{ transform: `scale(${size})`, transformOrigin: "50% 100%", position: "relative", width: 58, height: 66 }}>
-        {kind === "rare-kin" && <span className="libo-rare-pulse" style={{ position: "absolute", left: 3, top: 3, width: 52, height: 52, borderRadius: 999, border: `3px solid ${ring}` }} />}
-        <div style={{ position: "absolute", left: 3, top: 3, width: 52, height: 52, borderRadius: 999, background: "#fff", boxShadow: `0 0 0 3px ${ring}, 0 6px 14px rgba(41,29,37,.3)`, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-          <KinArt artworkKey={b.kin!.artworkKey} size={50} />
-        </div>
-        <div style={{ position: "absolute", left: 23, top: 53, width: 12, height: 12, background: ring, transform: "rotate(45deg)", borderRadius: 2 }} />
-        {Corner}
-        {b.visited && <Visited />}
-      </div>
+      <span className="lm-body lm-kin" style={{ "--ring": `var(--color-rarity-${b.kin.rarity.toLowerCase()})`, "--wait": `-${(b.id.charCodeAt(b.id.length - 1) % 12) * 0.4}s` } as React.CSSProperties}>
+        <span className="lm-disc" />
+        {kind === "rare-kin" && <span className="lm-disc lm-pulse" />}
+        <span className="lm-art"><KinArt artworkKey={b.kin.artworkKey} size={92} /></span>
+        <Badge b={b} kind={kind} />
+        {seen}
+      </span>
     );
   }
-  const bg = kind === "event" ? "#FF7A24" : b.category.color;
   return (
-    <div style={{ transform: `scale(${size})`, transformOrigin: "50% 100%", position: "relative", width: 44, height: 54 }}>
-      <div style={{ position: "absolute", left: 2, top: 2, width: 40, height: 40, borderRadius: "50% 50% 50% 8px", transform: "rotate(-45deg)", background: bg, border: "3px solid #fff", boxShadow: "0 6px 14px rgba(41,29,37,.3)" }} />
-      <div style={{ position: "absolute", left: 2, top: 2, width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}>
-        {kind === "event" ? <CalendarDays size={18} strokeWidth={2.5} /> : <CategoryIcon name={b.category.icon} size={18} strokeWidth={2.5} />}
-      </div>
-      {Corner}
-      {b.visited && <Visited />}
-    </div>
+    <span className="lm-body lm-shop">
+      <span className="lm-post" />
+      <span className="lm-sign" style={{ background: kind === "event" ? "var(--color-orange)" : b.category.color }}>
+        {kind === "event" ? <CalendarDays size={19} strokeWidth={2.4} /> : <CategoryIcon name={b.category.icon} size={19} strokeWidth={2.4} />}
+      </span>
+      <Badge b={b} kind={kind} />
+      {seen}
+    </span>
   );
 }
 
-function Visited() {
-  return (
-    <div style={{ position: "absolute", left: -4, top: -4, width: 20, height: 20, borderRadius: 999, background: "#43B7A5", border: "2px solid #fff", display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <Check size={12} color="#fff" strokeWidth={3} />
-    </div>
-  );
+export function markerElement(b: BusinessSummaryDTO): HTMLButtonElement {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "lm";
+  el.setAttribute("aria-label", describe(b));
+  el.innerHTML = renderToStaticMarkup(<Look b={b} />) + `<span class="lm-more" hidden></span>`;
+  const name = document.createElement("span");
+  name.className = "lm-name";
+  name.textContent = b.name;
+  el.append(name);
+  return el;
 }
 
-export function iconFor(b: BusinessSummaryDTO, selected: boolean): L.DivIcon {
-  const kind = markerKind(b);
-  const key = `${b.id}:${kind}:${b.visited}:${selected}:${b.kin?.artworkKey ?? ""}:${b.hasEvent}:${Boolean(b.rewardTitle)}:${b.hasQuest}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
-  const isKin = kind === "kin" || kind === "rare-kin";
-  const icon = L.divIcon({
-    className: "libo-marker",
-    html: renderToStaticMarkup(<Pin b={b} selected={selected} />),
-    iconSize: isKin ? [58, 66] : [44, 54],
-    iconAnchor: isKin ? [29, 66] : [22, 52],
-  });
-  cache.set(key, icon);
-  return icon;
+export function userElement(): HTMLElement {
+  const el = document.createElement("div");
+  el.className = "lm-user";
+  el.setAttribute("aria-label", "You are here");
+  el.setAttribute("role", "img");
+  el.innerHTML = `<span class="lm-user-pulse"></span><span class="lm-user-dot"></span>`;
+  return el;
 }
-
-export const userIcon = () =>
-  L.divIcon({
-    className: "libo-marker",
-    html: `<div style="position:relative;width:26px;height:26px"><span class="libo-user-pulse"></span><span style="position:absolute;inset:4px;border-radius:999px;background:#8B6CFF;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3)"></span></div>`,
-    iconSize: [26, 26],
-    iconAnchor: [13, 13],
-  });

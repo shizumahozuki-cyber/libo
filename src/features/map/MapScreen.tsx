@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import type { Map as LeafletMap } from "leaflet";
 import { Bell, Gift, LocateFixed, Ruler, Search, Sparkles, Star, ScrollText, Clock, Wand2, X, MapPinOff } from "lucide-react";
 import { api, qs } from "@/lib/api";
 import { useGeolocation } from "@/features/location/useGeolocation";
@@ -18,6 +17,8 @@ import { KinArt } from "@/features/kins/art/KinArt";
 import { CategoryIcon } from "@/components/ui/icons";
 import { formatDistance, haversineM } from "@/lib/game/geo";
 import type { BusinessSummaryDTO } from "@/types/dto";
+import type { MapHandle } from "./LiboMap";
+import { HOME_REGION, inRegion } from "@/services/map/pack";
 import { SearchOverlay } from "./SearchOverlay";
 import { LocationPrompt } from "./LocationPrompt";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -46,15 +47,18 @@ export function MapScreen() {
   const [selected, setSelected] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [tilesFailed, setTilesFailed] = useState(false);
-  const mapRef = useRef<LeafletMap | null>(null);
+  const mapRef = useRef<MapHandle | null>(null);
+  // Someone opening LIBO from another province still gets a map with places on it.
+  const here = position && inRegion(position) ? position : null;
+  const far = Boolean(position && !here);
 
   // Recentre once when the first real (or simulated) position arrives; afterwards the explorer drives the map.
   const centeredOnce = useRef(false);
   useEffect(() => {
-    if (!position || centeredOnce.current || !mapRef.current) return;
+    if (!here || centeredOnce.current || !mapRef.current) return;
     centeredOnce.current = true;
-    mapRef.current.setView([position.lat, position.lng], 14);
-  }, [position]);
+    mapRef.current.jumpTo(here);
+  }, [here]);
 
   const r = radius ?? view.radiusM;
   const key = { lat: view.lat.toFixed(3), lng: view.lng.toFixed(3), r, cats: cats.join(","), ...toggles };
@@ -71,24 +75,24 @@ export function MapScreen() {
 
   const locate = async () => {
     const p = position ?? (await request());
-    if (p) mapRef.current?.flyTo([p.lat, p.lng], 15, { duration: 0.8 });
+    if (p) mapRef.current?.flyTo(inRegion(p) ? p : HOME_REGION.center);
   };
-  const fly = (lat: number, lng: number) => mapRef.current?.flyTo([lat, lng], 15, { duration: 0.8 });
+  const fly = (lat: number, lng: number) => mapRef.current?.flyTo({ lat, lng });
 
   return (
-    <div className="relative h-[100dvh] overflow-hidden">
-      <div className="absolute inset-0">
-        <LiboMap center={center} places={places} selectedId={selected} onSelect={setSelected} user={position} onMoveEnd={onMoveEnd} onReady={(m) => {
+    <div className="relative -mb-28 h-[100dvh] overflow-hidden overscroll-none">
+      <div className="absolute inset-0 isolate z-0">
+        <LiboMap center={inRegion(center) ? center : HOME_REGION.center} places={places} selectedId={selected} onSelect={setSelected} user={here} onMoveEnd={onMoveEnd} onReady={(m) => {
             mapRef.current = m;
-            if (position && !centeredOnce.current) {
+            if (here && !centeredOnce.current) {
               centeredOnce.current = true;
-              m.setView([position.lat, position.lng], 14);
+              m.jumpTo(here);
             }
           }} onTilesFailed={() => setTilesFailed(true)} />
       </div>
 
       {/* Top overlay: search + filters */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[400] pt-safe">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 pt-safe">
         <div className="pointer-events-auto mx-auto flex max-w-xl items-center gap-2 px-4 pt-3">
           <button onClick={() => setSearchOpen(true)} className="flex h-13 flex-1 items-center gap-3 rounded-2xl bg-white px-4 text-left shadow-lift" aria-label="Search places, Kins and rewards">
             <Search className="size-5 text-orange" aria-hidden />
@@ -113,12 +117,15 @@ export function MapScreen() {
           ))}
         </div>
         {tilesFailed && (
-          <div className="pointer-events-auto mx-auto mt-1 w-fit rounded-chip bg-dark/85 px-3 py-1.5 text-xs font-medium text-cream">Map imagery unavailable — places still work.</div>
+          <div className="pointer-events-auto mx-auto mt-1 w-fit rounded-chip bg-dark/85 px-3 py-1.5 text-xs font-medium text-cream">The map can't be drawn on this device. Search and Explore still work.</div>
+        )}
+        {far && !tilesFailed && (
+          <div className="pointer-events-auto mx-auto mt-1 w-fit rounded-chip bg-dark/85 px-3 py-1.5 text-xs font-medium text-cream" role="status">You're a trip away. LIBO is starting in {HOME_REGION.name}.</div>
         )}
       </div>
 
       {/* Right controls */}
-      <div className="absolute bottom-32 right-4 z-[400] flex flex-col items-end gap-2">
+      <div className="absolute bottom-32 right-4 z-10 flex flex-col items-end gap-2">
         {simulated && (
           <button onClick={() => setSimulated(null)} className="t-badge inline-flex items-center gap-1.5 rounded-chip bg-purple px-3 py-2 text-white shadow-lift">
             <Wand2 className="size-3.5" aria-hidden /> Demo location <X className="size-3.5" aria-label="Stop simulating" />
@@ -131,12 +138,12 @@ export function MapScreen() {
 
       {/* Bottom: result count / loading */}
       {!sel && (
-        <div className="absolute inset-x-0 bottom-28 z-[400] flex justify-center px-4">
+        <div className="pointer-events-none absolute inset-x-0 bottom-[7.5rem] z-10 flex justify-center px-4">
           {nearby.isPending ? (
             <Skeleton className="h-10 w-48 rounded-chip" />
           ) : (
             <div className="rounded-chip bg-white/95 px-4 py-2 text-sm font-semibold shadow-lift backdrop-blur" role="status">
-              {places.length ? `${places.length} place${places.length > 1 ? "s" : ""} · ${places.filter((p) => p.kin).length} with Kins` : "No places here yet — try zooming out"}
+              {places.length ? `${places.length} place${places.length > 1 ? "s" : ""} · ${places.filter((p) => p.kin).length} with Kins` : "No places here yet. Try zooming out"}
             </div>
           )}
         </div>

@@ -15,7 +15,8 @@ export default defineConfig({
     // A phone somewhere else in the country, so check-ins go through the demo's "simulate being here" step.
     geolocation: { latitude: 10.3157, longitude: 123.8854 },
     permissions: ["geolocation"],
-    launchOptions: { args: ["--no-sandbox"], ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}) },
+    // The map needs WebGL; test machines have no graphics card, so it is drawn in software.
+    launchOptions: { args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"], ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}) },
     trace: "off",
   },
   webServer: {

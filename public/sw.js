@@ -1,6 +1,6 @@
 /* LIBO service worker — app shell + safe read-through caching for poor connectivity.
    Never caches auth, check-ins, redemptions or any non-GET request. */
-const VERSION = "libo-sw-v1";
+const VERSION = "libo-sw-v2";
 const SHELL = ["/map", "/explore", "/quests", "/rewards", "/profile", "/icon.svg"];
 const API_CACHEABLE = [/^\/api\/(me|meta|kins|quests|rewards|explore|passport|badges)(\/|$|\?)/, /^\/api\/businesses\/[^/]+$/, /^\/api\/media\//];
 const API_NEVER = [/^\/api\/auth/, /^\/api\/checkins/, /^\/api\/redemptions/, /redeem/, /checkin-code/];
@@ -22,9 +22,9 @@ self.addEventListener("fetch", (e) => {
   if (API_NEVER.some((r) => r.test(url.pathname))) return;
 
   // Network-first for pages and API; fall back to cache when offline.
-  const cacheable = req.mode === "navigate" || url.pathname.startsWith("/_next/static") || API_CACHEABLE.some((r) => r.test(url.pathname + url.search));
+  const cacheable = req.mode === "navigate" || url.pathname.startsWith("/_next/static") || url.pathname.startsWith("/map/") || API_CACHEABLE.some((r) => r.test(url.pathname + url.search));
   if (!cacheable) return;
-  if (url.pathname.startsWith("/_next/static") || url.pathname.startsWith("/api/media/")) {
+  if (url.pathname.startsWith("/_next/static") || url.pathname.startsWith("/map/") || url.pathname.startsWith("/api/media/")) {
     e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); return res; })));
     return;
   }

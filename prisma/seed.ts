@@ -8,7 +8,7 @@
  *
  * Run: npm run db:seed   (uses --conditions=react-server so server modules load outside Next)
  */
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
@@ -96,6 +96,7 @@ async function clearDemo() {
 async function main() {
   console.log("🌱 Seeding LIBO demo data…");
   await clearDemo();
+  await rm(path.join(STORAGE, "demo"), { recursive: true, force: true }); // drawn again below; drops pictures of places no longer in the demo
 
   // ── Reference data ──
   for (const [i, c] of CATEGORIES.entries()) await db.category.upsert({ where: { slug: c.slug }, create: { ...c, sortOrder: i }, update: { ...c, sortOrder: i } });
@@ -105,6 +106,8 @@ async function main() {
     const row = await db.city.upsert({ where: { slug: c.slug }, create: city, update: city });
     for (const n of neighborhoods) await db.neighborhood.upsert({ where: { cityId_slug: { cityId: row.id, slug: n.slug } }, create: { ...n, cityId: row.id }, update: n });
   }
+  // Cities from an older demo that nothing uses any more would still show up in onboarding.
+  await db.city.deleteMany({ where: { slug: { notIn: CITIES.map((c) => c.slug) }, businesses: { none: {} }, profiles: { none: {} } } });
   const cities = new Map((await db.city.findMany({ include: { neighborhoods: true } })).map((c) => [c.slug, c]));
   for (const b of BADGES) await db.badge.upsert({ where: { slug: b.slug }, create: b, update: b });
 
@@ -170,10 +173,10 @@ async function main() {
   await db.business.create({
     data: {
       slug: "bayanihan-bakery", name: "Bayanihan Bakery", legalName: "Bayanihan Bakeshop OPC (demo)", tagline: "Pandesal at 5 AM, every day", status: "PENDING",
-      description: "Neighbourhood bakery in Cubao baking pandesal, ensaymada and Spanish bread since 2009. Applying to join LIBO.",
-      ownerId: pendingOwner.id, categoryId: categories.get("food")!.id, cityId: cities.get("quezon-city")!.id, phone: "+63 917 555 0199", email: "owner@bayanihan.demo.libo.app",
+      description: "Neighbourhood bakery in Labo baking pandesal, ensaymada and Spanish bread since 2009. Applying to join LIBO.",
+      ownerId: pendingOwner.id, categoryId: categories.get("food")!.id, cityId: cities.get("labo")!.id, phone: "+63 917 555 0199", email: "owner@bayanihan.demo.libo.app",
       checkinSecret: randomBytes(24).toString("base64url"), isDemo: true, socialLinks: { ownerName: "Carlo Reyes" },
-      locations: { create: { address: "21 P. Tuazon Blvd, Cubao, Quezon City", lat: 14.6187, lng: 121.0565 } },
+      locations: { create: { address: "Labo town proper, Labo, Camarines Norte", lat: 14.15545, lng: 122.83068 } },
       staff: { create: { userId: pendingOwner.id, role: "OWNER" } },
     },
   });
@@ -218,7 +221,9 @@ async function main() {
   }
   for (const e of EVENTS) {
     const b = biz.get(e.business)!;
-    const startsAt = at(-e.inDays, e.hour);
+    const localDay = new Date(NOW.getTime() + MANILA_OFFSET_H * 3_600_000).getUTCDay();
+    const wait = e.weekday === undefined ? 0 : (e.weekday - ((localDay + e.inDays) % 7) + 7) % 7;
+    const startsAt = at(-(e.inDays + wait), e.hour);
     const address = BUSINESSES.find((x) => x.slug === e.business)!.address;
     const ev = await db.event.create({
       data: { businessId: b.id, name: e.name, description: e.description, startsAt, endsAt: new Date(startsAt.getTime() + e.hours * 3_600_000), address, lat: b.lat, lng: b.lng, capacity: e.capacity, questId: e.questSlug ? quests.get(e.questSlug) : null, kinSpeciesId: e.questSlug === "parol-night" ? species.get("parol-maya") : null },
@@ -237,18 +242,18 @@ async function main() {
     return res;
   };
 
-  // Jade: one visit away from maxing Bigbrew, on a 6-day streak.
+  // Jade: one visit away from maxing Bigbrew, on a long streak.
   const jade = explorers.get("jade@demo.libo.app")!;
   const jadePlan: Visit[] = [
     ...[27, 24, 21, 18, 15, 12, 9, 6, 3, 1].map((d) => ({ slug: "moonlight-cafe", when: at(d, 20, 10) })),
-    { slug: "halo-halo-republic", when: at(21, 15) },
-    { slug: "intramuros-heritage-walks", when: at(18, 9) },
-    { slug: "binondo-dumpling-house", when: at(15, 12) },
-    { slug: "salcedo-saturday-market", when: at(14, 9) },
+    { slug: "pinyahan-halo-halo", when: at(21, 15) },
+    { slug: "bantayog-heritage-walks", when: at(18, 9) },
+    { slug: "pantalan-grill", when: at(15, 12) },
+    { slug: "mercedes-saturday-market", when: at(14, 9) },
     { slug: "kanto-kape", when: at(11, 8) },
-    { slug: "night-owl-poblacion", when: at(10, 22) },
+    { slug: "night-owl-bagasbas", when: at(10, 22) },
     { slug: "greenhaus-plant-cafe", when: at(8, 10) },
-    { slug: "salcedo-saturday-market", when: at(7, 9, 30) },
+    { slug: "mercedes-saturday-market", when: at(7, 9, 30) },
     { slug: "kanto-kape", when: at(6, 8) },
     { slug: "lola-nenas-kitchen", when: at(4, 12, 30) },
   ];
@@ -258,9 +263,9 @@ async function main() {
   const kat = explorers.get("kat@demo.libo.app")!;
   const katPlan: Visit[] = [
     ...Array.from({ length: 11 }, (_, i) => ({ slug: "moonlight-cafe", when: at(52 - i * 3, 19) })),
-    { slug: "intramuros-heritage-walks", when: at(40, 8) },
-    { slug: "binondo-dumpling-house", when: at(33, 13) },
-    { slug: "halo-halo-republic", when: at(25, 16) },
+    { slug: "bantayog-heritage-walks", when: at(40, 8) },
+    { slug: "pantalan-grill", when: at(33, 13) },
+    { slug: "pinyahan-halo-halo", when: at(25, 16) },
   ];
   for (const v of katPlan.sort((a, b) => a.when.getTime() - b.when.getTime())) await visit(kat.id, v);
   const ownerSession: SessionUser = { id: moonlightOwner.id, email: moonlightOwner.email, role: "BUSINESS_OWNER", emailVerified: NOW, isDemo: true, onboarded: true, displayName: "Rosa Dizon", username: "rosa_moonlight" };
@@ -279,11 +284,11 @@ async function main() {
 
   // Everyone else: deterministic, plausible histories near home.
   const near: Record<string, string[]> = {
-    makati: ["kanto-kape", "night-owl-poblacion", "salcedo-saturday-market", "greenhaus-plant-cafe", "sikat-roastery", "moonlight-cafe"],
-    "quezon-city": ["habi-coffee", "maginhawa-bookshop", "arcade-tambayan", "moonlight-cafe"],
-    bgc: ["sikat-roastery", "bloom-fitness-bgc", "uptown-comic-vault", "greenhaus-plant-cafe", "kanto-kape"],
-    pasig: ["lola-nenas-kitchen", "ugat-ceramics", "bloom-fitness-bgc", "salcedo-saturday-market"],
-    manila: ["moonlight-cafe", "halo-halo-republic", "binondo-dumpling-house", "intramuros-heritage-walks"],
+    daet: ["moonlight-cafe", "sikat-roastery", "pinyahan-halo-halo", "lakbay-bookshop", "arcade-tambayan", "bantayog-heritage-walks", "alon-surf-club", "night-owl-bagasbas", "greenhaus-plant-cafe"],
+    mercedes: ["mercedes-saturday-market", "pantalan-grill", "alon-surf-club", "moonlight-cafe"],
+    vinzons: ["lola-nenas-kitchen", "layag-calaguas-tours", "moonlight-cafe", "pinyahan-halo-halo"],
+    labo: ["kanto-kape", "ugat-ceramics", "arcade-tambayan", "moonlight-cafe"],
+    paracale: ["habi-coffee", "ginintuan-goldsmiths", "kanto-kape"],
   };
   for (const e of EXPLORERS.filter((x) => !["jade@demo.libo.app", "kat@demo.libo.app"].includes(x.email))) {
     const u = explorers.get(e.email)!;
@@ -321,7 +326,7 @@ async function main() {
   await db.analyticsEvent.createMany({ data: analytics });
 
   // A sample moderation report.
-  await db.report.create({ data: { reporterId: explorers.get("luis@demo.libo.app")!.id, targetType: "BUSINESS", targetId: biz.get("uptown-comic-vault")!.id, reason: "INCORRECT_INFORMATION", details: "Opening hours on Sunday look wrong — they open at noon, not 11." } });
+  await db.report.create({ data: { reporterId: explorers.get("luis@demo.libo.app")!.id, targetType: "BUSINESS", targetId: biz.get("ginintuan-goldsmiths")!.id, reason: "INCORRECT_INFORMATION", details: "Opening hours on Saturday look wrong. They close at noon, not 6." } });
 
   // Trim replayed notifications to a realistic recent inbox.
   for (const [, u] of explorers) {

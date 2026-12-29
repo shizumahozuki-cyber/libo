@@ -16,7 +16,7 @@ export default function RegisterBusiness() {
   const router = useRouter();
   const qc = useQueryClient();
   const { request } = useGeolocation();
-  const [f, setF] = useState({ name: "", legalName: "", ownerName: "", email: "", phone: "", categorySlug: "coffee", citySlug: "makati", neighborhoodSlug: "", address: "", lat: "", lng: "", website: "", description: "", tagline: "" });
+  const [f, setF] = useState({ name: "", legalName: "", ownerName: "", email: "", phone: "", categorySlug: "coffee", citySlug: "daet", neighborhoodSlug: "", address: "", lat: "", lng: "", website: "", description: "", tagline: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });

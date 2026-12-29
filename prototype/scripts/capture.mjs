@@ -1,7 +1,8 @@
-// Captures demo API responses from a running LIBO dev server (seeded) into src/data/snapshot.json.
-import { writeFileSync } from "node:fs";
+// Captures demo API responses from a running LIBO dev server (seeded) into src/data/snapshot.json,
+// and copies the demo pictures the seed drew. Run after `npm run db:seed`:  node prototype/scripts/capture.mjs
+import { cpSync, rmSync, writeFileSync } from "node:fs";
 const BASE = process.env.BASE ?? "http://localhost:3000";
-const ORIGIN = "lat=14.57101&lng=120.98665";
+const ORIGIN = "lat=14.11442&lng=122.95508";
 
 async function session(account) {
   const r = await fetch(`${BASE}/api/auth/demo`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account }) });
@@ -13,7 +14,7 @@ async function session(account) {
   };
 }
 
-const snap = {};
+const snap = { capturedAt: new Date().toISOString() };
 const jade = await session("explorer");
 snap.meta = await jade("/api/meta");
 snap.me = await jade("/api/me");
@@ -48,3 +49,7 @@ for (const s of ["PENDING", "VERIFIED", "SUSPENDED", "REJECTED"]) snap.admin.bus
 
 writeFileSync(new URL("../src/data/snapshot.json", import.meta.url), JSON.stringify(snap));
 console.log("captured", Object.keys(snap.businesses).length, "businesses,", snap.kins.entries.length, "species,", snap.quests.quests.length, "quests");
+
+const media = new URL("../public/api/media/demo", import.meta.url);
+rmSync(media, { recursive: true, force: true });
+cpSync(new URL("../../storage/demo", import.meta.url), media, { recursive: true });

@@ -589,7 +589,7 @@ on("GET", "/api/search/suggest", (_m, q) => {
     { kind: "query", label: "Coffee near me", query: "coffee near me" },
     { kind: "query", label: "Restaurants with rewards", query: "restaurants with rewards" },
     { kind: "query", label: "Rare Kins", query: "rare kins" },
-    { kind: "query", label: "Cafés in Makati", query: "cafes in makati" },
+    { kind: "query", label: "Cafés in Daet", query: "cafes in daet" },
     { kind: "query", label: "Things to do", query: "things to do" },
   ];
   if (p.length < 2) return ok({ suggestions: defaults });

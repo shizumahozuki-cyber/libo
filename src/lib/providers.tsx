@@ -5,8 +5,8 @@ import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persist
 import { MotionConfig } from "motion/react";
 import { useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/Toast";
-import { ApiError } from "./api";
-import { trackClient } from "./analytics-client";
+import { ApiError } from "@/lib/api";
+import { trackClient } from "@/lib/analytics-client";
 
 /** Queries whose cached data is worth keeping offline (profile, Kin, quests, recently viewed places). */
 const PERSISTED = new Set(["me", "kins", "kin", "quests", "business", "rewards", "explore"]);

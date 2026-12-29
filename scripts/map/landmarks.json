@@ -1,0 +1,13 @@
+[
+  {"name": "First Rizal Monument", "icon": "monument", "lng": 122.95457, "lat": 14.11316, "side": "right"},
+  {"name": "Provincial Capitol", "icon": "civic", "lng": 122.95498, "lat": 14.11228, "side": "top"},
+  {"name": "Daet Elevated Plaza", "icon": "plaza", "lng": 122.9553, "lat": 14.11575, "side": "left"},
+  {"name": "St. John the Baptist Church", "icon": "church", "lng": 122.95641, "lat": 14.11228, "side": "left"},
+  {"name": "Bagasbas Beach", "icon": "beach", "lng": 122.98413, "lat": 14.13512, "side": "left"},
+  {"name": "Mercedes Fish Port", "icon": "port", "lng": 123.00921, "lat": 14.10977, "side": "top"},
+  {"name": "Vinzons Plaza", "icon": "plaza", "lng": 122.90745, "lat": 14.17314, "side": "left"},
+  {"name": "St. Peter the Apostle Church", "icon": "church", "lng": 122.90673, "lat": 14.17268, "side": "right"},
+  {"name": "Vinzons Port", "icon": "port", "lng": 122.90808, "lat": 14.18257, "side": "top"},
+  {"name": "Labo Sports Plaza", "icon": "plaza", "lng": 122.82889, "lat": 14.15431, "side": "top"},
+  {"name": "Paracale Port", "icon": "port", "lng": 122.78923, "lat": 14.28167, "side": "top"}
+]

@@ -48,7 +48,7 @@ All use the password `explore2026`.
 | Business | `owner@moonlight.demo.libo.app` | Verify Jade's code at **Business → Redeem**. Show the rotating check-in code. See analytics. |
 | Admin | `admin@demo.libo.app` | Verify the pending *Bayanihan Bakery*, review reports, edit the XP/level/check-in config. |
 
-**Not near Malate?** On a place page, open *Check in* and tap **Demo: simulate being here**. It only appears in demo mode. It feeds a simulated position into the same server-side validation that real GPS goes through; nothing is skipped.
+**Not near Daet?** On a place page, open *Check in* and tap **Demo: simulate being here**. It only appears in demo mode. It feeds a simulated position into the same server-side validation that real GPS goes through; nothing is skipped.
 
 ---
 
@@ -60,7 +60,7 @@ All use the password `explore2026`.
 | Google sign-in | ✅ Implemented OAuth code flow, enabled when `GOOGLE_CLIENT_*` are set. Untested without real credentials. |
 | Apple sign-in | ⏳ INTEGRATION REQUIRED |
 | Onboarding: name, photo, city, interests, optional location | ✅ |
-| Map with distinct markers (Kin, rare Kin, event, reward, quest, place), filters, search, place sheet | ✅ |
+| LIBO's own map of Camarines Norte: real streets and buildings in LIBO colours, Kins standing at their places, filters, search, place sheet | ✅ |
 | Explore feed: Near You, For You, Trending, Rewards, Rare Kins, Hidden Gems, New, This Weekend | ✅ |
 | Business profiles: gallery, menu, hours, Kin, rewards, quests, events, reviews | ✅ |
 | Check-ins: GPS geofence and/or rotating in-store code, anti-cheat, offline queue | ✅ |
@@ -82,16 +82,33 @@ All use the password `explore2026`.
 
 `prototype/` packages the real LIBO screens as an Android app with its own demo data, so it runs without a server. The full loop works on one phone: the round purple button switches between the explorer and the café side and resets the demo.
 
-**Get it on a phone.** Every push to `main` makes a new app file (`.github/workflows/android.yml`). On the phone, sign in to GitHub, open this repository's **Releases**, tap **LIBO for Android (latest)**, then `LIBO.apk`. Android asks once to allow installs from the browser. Each build installs over the last one. An app file is only published after the whole demo has been played through automatically.
+**Get it on a phone.** Every push to `main` makes a new app file (`.github/workflows/android.yml`). On the phone, open this repository's **Releases**, tap **LIBO for Android (latest)**, then `LIBO.apk`. Android asks once to allow installs from the browser. Each build installs over the last one. An app file is only published after the whole demo has been played through automatically.
 
 | Task | Command |
 |---|---|
 | Run it in a browser | `npm run proto:dev` |
 | Test the demo loop and every screen | `npm run test:prototype` |
 | Build the app file (needs the Android SDK) | `npm run proto:apk` |
-| Refresh its demo data from a seeded, running server | `node prototype/scripts/capture.mjs`, then copy `storage/demo` to `prototype/public/api/media/demo` |
+| Refresh its demo data from a seeded, running server | `node prototype/scripts/capture.mjs` |
+
+The demo never goes stale: its dates slide forward so it always opens as if it was set up yesterday (`prototype/src/mock/time.ts`), and it needs no internet at all.
 
 It is for demos only. Everything runs on the phone, so nothing in it is secure; the real app decides everything on the server.
+
+---
+
+## The map
+
+LIBO draws its own map instead of paying a map service. `public/map/camarines-norte-*.pmtiles` holds the whole province in about 1.4 MB: coastline, rivers, every street, and the buildings of the main towns, from the free [Overture Maps](https://overturemaps.org) and [OpenStreetMap](https://www.openstreetmap.org/copyright) data. MapLibre draws it in the browser with LIBO's colours and fonts, slightly tilted, and it works without signal once loaded.
+
+| To change | Edit |
+|---|---|
+| Colours | `mapColor` in `src/theme/tokens.ts` |
+| Which streets, labels and buildings show, and when | `src/features/map/style.ts` |
+| The little landmark drawings (Rizal Monument, the ports, Bagasbas…) | `src/features/map/landmarks.ts`, positions in `scripts/map/landmarks.json` |
+| How Kins and shops look on the map | `src/features/map/markers.tsx` and `.lm-*` in `globals.css` |
+
+**Adding a province** takes a few minutes: download its slice (`scripts/map/fetch.py`), build the files (`scripts/map/build.py`), and add it to `REGIONS` in `src/services/map/pack.ts`. Both scripts explain themselves at the top. The credit line on the map is required by the data's licence, so keep it.
 
 ---
 
@@ -154,9 +171,10 @@ src/
   lib/game/                pure, unit-tested engines
   lib/                     API client, providers, analytics client, Kin templates, formatting
   server/                  env, db, auth/session, rbac, rate-limit, http wrapper, adapters, services
-  services/map/            map provider abstraction
+  services/map/            the map files and regions
   theme/tokens.ts          JS access to design tokens (source of truth: app/globals.css @theme)
   types/                   API DTO contracts shared by server and client
+scripts/map/               makes the map files for a province
 tests/unit · tests/integration · tests/e2e
 IMPLEMENTATION_PLAN.md     architecture, schema, routes, milestones, testing strategy
 ```
@@ -173,7 +191,6 @@ See `.env.example` for the full annotated list.
 | `AUTH_SECRET` | ✅ | 32+ random bytes; signs check-in codes |
 | `APP_URL` | | Base URL for email links and OAuth redirects |
 | `LIBO_DEMO_MODE` | | `true` enables demo sign-in, the dev mailbox and the location simulator. Always off when `NODE_ENV=production`. |
-| `NEXT_PUBLIC_MAP_PROVIDER`, `NEXT_PUBLIC_MAP_TILE_URL`, `NEXT_PUBLIC_MAP_ATTRIBUTION`, `MAP_API_KEY` | | Map provider adapter. The default CARTO/OSM raster tiles are for development; use a commercial key in production. |
 | `STORAGE_DRIVER`, `STORAGE_LOCAL_DIR`, `S3_*` | | `local` writes re-encoded WebP and thumbnails to `./storage`. `s3` is INTEGRATION REQUIRED. |
 | `EMAIL_DRIVER`, `EMAIL_FROM`, `RESEND_API_KEY` | | `dev` stores mail in the DB. `resend` is implemented but untested without a key. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | | Enable Google sign-in |
@@ -208,9 +225,9 @@ The seed is **idempotent**: it removes previous demo content, including any user
 
 | Suite | Command | What it covers |
 |---|---|---|
-| Unit (50) | `npm test` | XP calculation, level curve, Kin levels/evolution/abilities and caps, quest progress and period keys, reward eligibility, check-in validation and anti-cheat, streaks, badges, opening hours |
+| Unit (60) | `npm test` | Map clutter and coverage, demo dates, XP calculation, level curve, Kin levels/evolution/abilities and caps, quest progress and period keys, reward eligibility, check-in validation and anti-cheat, streaks, badges, opening hours |
 | Integration (16) | `npm run test:integration` | Real services against a dedicated `libo_test` database: the check-in loop and ledger consistency, rejection, cooldown and daily cap, impossible travel, in-store codes, idempotent retries, concurrent submissions, quest claiming, Max Kin → reward → redemption → reset → repeat, staff RBAC, code expiry and invalidation, inventory, signup/verify/login/reset, business registration → verification → Kin → reward |
-| Prototype (2) | `npm run test:prototype` | The Android demo loop from check-in to Kin reset, and every screen opening without errors. No server needed. |
+| Prototype (2) | `npm run test:prototype` | The Android demo loop from the map to Kin reset, every screen opening without errors, and no request ever leaving the phone. |
 | E2E (4) | `npm run test:e2e` | Registration → onboarding, also on a slow connection; new explorer Discover → Check-in → XP → Kin; Max Kin → Reward → staff redemption (with reuse rejected) → Kin reset. Re-seeds first. |
 
 Create the test database first with `createdb libo_test` (or set `TEST_DATABASE_URL`). The integration setup refuses to run against a database whose URL doesn't contain `test`. For E2E with a preinstalled Chromium, set `PW_CHROMIUM_PATH`.
@@ -228,7 +245,7 @@ npm run lint
 ## Deployment
 
 1. Provision PostgreSQL and set `DATABASE_URL`, `AUTH_SECRET` and `APP_URL`. Set `LIBO_DEMO_MODE=false`.
-2. Configure production adapters: a map tile provider key, S3-compatible storage, an email provider, and (multi-instance) Redis rate limiting.
+2. Configure production adapters: S3-compatible storage, an email provider, and (multi-instance) Redis rate limiting.
 3. Build and run:
 
 ```bash

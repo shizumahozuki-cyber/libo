@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/fredoka";
 import "@fontsource-variable/plus-jakarta-sans";
-import "leaflet/dist/leaflet.css";
+import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 import { Providers } from "@/lib/providers";
 import { ServiceWorker } from "@/components/ServiceWorker";

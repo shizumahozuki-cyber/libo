@@ -4,8 +4,9 @@ import { expect, test, type Page } from "@playwright/test";
 function collectErrors(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  // Map pictures come from the internet and may be blocked where tests run; everything else counts.
-  page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  // Everything ships inside the app: a phone with no signal must be able to run the whole demo.
+  page.on("request", (r) => /^https?:/.test(r.url()) && new URL(r.url()).hostname !== "localhost" && errors.push(`outside request: ${r.url()}`));
   return errors;
 }
 
@@ -14,8 +15,11 @@ test("check in → Kin evolves → reward → staff confirm it → Kin starts ag
   await page.goto("/");
   await page.getByRole("button", { name: "explorer" }).click();
   await expect(page).toHaveURL(/\/map/);
+  await expect(page.locator(".maplibregl-canvas")).toBeVisible();
+  await page.getByRole("button", { name: /^Moonlight Café, Coffee, Bigbrew lives here/ }).click();
+  await page.getByRole("button", { name: "View place" }).click();
+  await expect(page).toHaveURL(/\/place\/moonlight-cafe/);
 
-  await page.goto("/place/moonlight-cafe");
   await page.getByRole("button", { name: "Check in", exact: true }).click();
   await page.getByRole("button", { name: /simulate being here/ }).click();
   await page.getByRole("button", { name: "Check in here" }).click();

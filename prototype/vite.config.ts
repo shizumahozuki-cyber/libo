@@ -2,16 +2,29 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
+import { cpSync, createReadStream, existsSync } from "node:fs";
 
 /**
  * LIBO prototype build: the real LIBO screens (src/) bundled as a single-page app with a
  * local demo backend, for the Android APK. Next.js-only modules are swapped for small shims.
  */
 const root = path.resolve(__dirname, "..");
+const maps = path.join(root, "public/map");
+/** The app and the prototype share one copy of the map files. */
+const mapFiles = {
+  name: "libo-map-files",
+  configureServer: (server: import("vite").ViteDevServer) =>
+    void server.middlewares.use("/map", (req, res, next) => {
+      const file = path.join(maps, path.basename((req.url ?? "").split("?")[0]!));
+      if (!file.endsWith(".pmtiles") || !existsSync(file)) return next();
+      createReadStream(file).pipe(res);
+    }),
+  writeBundle: () => cpSync(maps, path.resolve(__dirname, "dist/map"), { recursive: true }),
+};
 export default defineConfig({
   root: __dirname,
   base: "/",
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), mapFiles],
   resolve: {
     alias: [
       { find: "@/lib/api", replacement: path.resolve(__dirname, "src/mock/api.ts") },
@@ -26,9 +39,6 @@ export default defineConfig({
   },
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
-    "process.env.NEXT_PUBLIC_MAP_PROVIDER": JSON.stringify("leaflet-raster"),
-    "process.env.NEXT_PUBLIC_MAP_TILE_URL": JSON.stringify(""),
-    "process.env.NEXT_PUBLIC_MAP_ATTRIBUTION": JSON.stringify(""),
   },
   server: { fs: { allow: [root] } },
   build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 2000 },

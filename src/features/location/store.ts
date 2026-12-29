@@ -1,5 +1,6 @@
 "use client";
 import { create } from "zustand";
+import { HOME_REGION } from "@/services/map/pack";
 
 export type PermissionState = "unknown" | "prompt" | "granted" | "denied" | "unsupported";
 export interface Position { lat: number; lng: number; accuracyM: number; at: number; simulated?: boolean }
@@ -28,4 +29,5 @@ export const useLocationStore = create<LocationState>((set) => ({
   setSimulated: (simulated) => set({ simulated }),
 }));
 
-export const DEFAULT_CENTER = { lat: 14.5794, lng: 121.0359, label: "Metro Manila" };
+/** Where the map opens when we don't know where the explorer is: the middle of Daet. */
+export const DEFAULT_CENTER = { ...HOME_REGION.center, label: HOME_REGION.name };

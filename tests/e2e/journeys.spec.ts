@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const MOONLIGHT = { latitude: 14.57101, longitude: 120.98665 };
+const MOONLIGHT = { latitude: 14.11442, longitude: 122.95508 };
 
 async function continueThroughCelebration(page: Page) {
   for (let i = 0; i < 5; i++) {
@@ -22,7 +22,7 @@ test("user registration → onboarding → map", async ({ page }) => {
   await page.getByLabel("Display name").fill("E2E Explorer");
   await page.getByLabel("Username").fill(`e2e${Date.now().toString().slice(-8)}`);
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Manila", exact: false }).first().click();
+  await page.getByRole("button", { name: "Daet", exact: false }).first().click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /Coffee/ }).click();
   await page.getByRole("button", { name: "Continue" }).click();

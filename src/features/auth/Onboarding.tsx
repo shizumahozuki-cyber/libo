@@ -102,7 +102,7 @@ export function Onboarding({ initial }: { initial: { displayName: string; userna
                     </button>
                   ))}
                 </div>
-                <p className="t-caption mt-4">LIBO is starting in Metro Manila. More cities soon!</p>
+                <p className="t-caption mt-4">LIBO is starting in Camarines Norte. More places soon!</p>
               </>
             )}
             {step === "interests" && (

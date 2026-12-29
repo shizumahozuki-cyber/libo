@@ -32,7 +32,7 @@ Services  src/server/services/*  ← business logic (check-in, XP, kins, rewards
         │
 Prisma → PostgreSQL               ← ledgers (XP, reward), audit log, analytics events
         │
-Adapters  src/server/adapters/*   ← map provider, storage, email, analytics, OAuth, push
+Adapters  src/server/adapters/*   ← storage, email, analytics, OAuth, push
 ```
 
 Principles:
@@ -115,7 +115,7 @@ Button, IconButton, Card, BusinessCard, KinCard, QuestCard, RewardCard, Badge, A
 
 | Concern | Local | Production |
 |---|---|---|
-| Maps | Leaflet + configurable raster tiles (`MAP_TILE_URL`) | INTEGRATION REQUIRED: MapTiler/Mapbox key via same adapter |
+| Maps | MapLibre + LIBO's own map files in `public/map` (`scripts/map`) | Same files; no map service or key needed |
 | Storage | Local disk `./storage`, thumbnails with sharp | INTEGRATION REQUIRED: S3-compatible driver |
 | Email | Dev mailbox (DB + console) at `/dev/mailbox` | INTEGRATION REQUIRED: Resend/SES/Postmark driver |
 | Analytics | `AnalyticsEvent` table | INTEGRATION REQUIRED: PostHog/Segment driver |

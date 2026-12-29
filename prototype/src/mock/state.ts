@@ -4,13 +4,16 @@
  * per-explorer progress lives here and is changed only by the demo backend.
  */
 import snapshotJson from "../data/snapshot.json";
-import { KINS, QUESTS, REWARDS } from "../../../prisma/seed-data/content";
+import { EVENTS, KINS, QUESTS, REWARDS } from "../../../prisma/seed-data/content";
+import { DEFAULT_GAME_CONFIG, periodKeyFor, type QuestTypeName } from "@/lib/game";
+import { localDay, onNextWeekday, slide } from "./time";
 import type { BusinessDetailDTO, BusinessSummaryDTO, KinSpeciesDTO, MeDTO, RewardDTO } from "@/types/dto";
 
 // ─── Snapshot (typed view) ────────────────────────────────────────────────
 export interface QuestSnap { id: string; slug: string; title: string; description: string; type: string; business: { id: string; name: string; slug: string } | null; endsAt: string | null; periodKey: string; status: string; ratio: number; requirements: { label: string; current: number; target: number }[]; reward: { xp: number; label: string | null; rewardTitle: string | null; kinName: string | null } }
 interface EntSnap { id: string; status: string; cycle: number; unlockedAt: string; expiresAt: string | null; redeemedAt: string | null; reward: RewardDTO }
-export const snap = snapshotJson as unknown as {
+interface Snapshot {
+  capturedAt: string;
   meta: unknown;
   me: MeDTO;
   explore: { sections: { key: string; title: string; subtitle: string; items: BusinessSummaryDTO[] }[]; weekend: BusinessDetailDTO["events"] };
@@ -30,7 +33,15 @@ export const snap = snapshotJson as unknown as {
   analytics: Record<string, unknown>;
   bizRedemptions: { items: { id: string; reward: string; explorer: string; at: string }[] };
   admin: { overview: unknown; config: unknown; reports: { items: unknown[] }; businesses: Record<string, { items: unknown[] }> };
-};
+}
+const captured = snapshotJson as unknown as Snapshot;
+export const snap: Snapshot = slide(captured, localDay(Date.now()) - localDay(Date.parse(captured.capturedAt)));
+{
+  const weekdayOf = new Map(EVENTS.filter((e) => e.weekday !== undefined).map((e) => [e.name, e.weekday!]));
+  const settle = <E extends { name: string; startsAt: string; endsAt: string }>(list: E[]) => list.map((e) => (weekdayOf.has(e.name) ? onNextWeekday(e, weekdayOf.get(e.name)!) : e)).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  snap.explore.weekend = settle(snap.explore.weekend);
+  for (const b of Object.values(snap.businesses)) b.events = settle(b.events);
+}
 
 // ─── Content lookups ──────────────────────────────────────────────────────
 export const MOONLIGHT_SLUG = "moonlight-cafe";
@@ -84,6 +95,8 @@ export interface Explorer {
 
 export interface World {
   version: number;
+  /** Local day this world was last opened, so it can catch up after a break. */
+  day: number;
   session: string | null; // explorer id | "business" | "admin"
   explorers: Record<string, Explorer>;
   bizRedemptions: { id: string; reward: string; explorer: string; at: string }[];
@@ -91,7 +104,7 @@ export interface World {
 }
 
 const KEY = "libo-prototype-world";
-const VERSION = 1;
+const VERSION = 2;
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 const DAY = 86_400_000;
@@ -109,7 +122,7 @@ function jadeFromSnapshot(): Explorer {
   const kins: Record<string, KinState> = {};
   for (const e of snap.kins.entries) if (e.owned) kins[e.species.slug] = { ...e.owned, slug: e.species.slug, status: e.owned.status as KinState["status"] };
   const quests: Explorer["quests"] = {};
-  for (const q of snap.quests.quests) quests[`${q.id}:${q.periodKey}`] = { status: q.status as "IN_PROGRESS", progress: Object.fromEntries(q.requirements.map((r, i) => [String(i), { count: r.current }])) };
+  for (const q of snap.quests.quests) quests[`${q.id}:${periodKeyFor(q.type as QuestTypeName, new Date(), DEFAULT_GAME_CONFIG.streak.timezone)}`] = { status: q.status as "IN_PROGRESS", progress: Object.fromEntries(q.requirements.map((r, i) => [String(i), { count: r.current }])) };
   const ents = [...snap.rewards.available, ...snap.rewards.history].map((e) => ({ id: e.id, rewardId: e.reward.id, status: e.status as Ent["status"], cycle: e.cycle, unlockedAt: e.unlockedAt, expiresAt: e.expiresAt, redeemedAt: e.redeemedAt }));
   const cycles: Explorer["cycles"] = {};
   for (const [slug, d] of Object.entries(snap.kinDetails)) if (d.evolutionRecord.length) cycles[slug] = d.evolutionRecord;
@@ -164,7 +177,18 @@ export function newExplorer(email: string, password: string): Explorer {
 
 function fresh(): World {
   const jade = jadeFromSnapshot();
-  return { version: VERSION, session: null, explorers: { [jade.id]: jade }, bizRedemptions: snap.bizRedemptions.items, manage: structuredClone(snap.manage) };
+  return { version: VERSION, day: localDay(Date.now()), session: null, explorers: { [jade.id]: jade }, bizRedemptions: snap.bizRedemptions.items, manage: structuredClone(snap.manage) };
+}
+
+/** After a break of several days, carry on as if the last visit was yesterday: the streak survives and check-ins work again. */
+function catchUp(w: World): World {
+  const today = localDay(Date.now());
+  const missed = today - w.day - 1;
+  if (missed > 0) {
+    w = slide(w, missed);
+    for (const x of Object.values(w.explorers)) for (const v of x.visits) v.at += missed * DAY;
+  }
+  return { ...w, day: today };
 }
 
 let world: World | null = null;
@@ -173,7 +197,7 @@ export function getWorld(): World {
   try {
     const raw = localStorage.getItem(KEY);
     const parsed = raw ? (JSON.parse(raw) as World) : null;
-    world = parsed?.version === VERSION ? parsed : fresh();
+    world = parsed?.version === VERSION ? catchUp(parsed) : fresh();
   } catch {
     world = fresh();
   }

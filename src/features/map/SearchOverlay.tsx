@@ -68,7 +68,7 @@ export function SearchOverlay({ open, onClose, origin }: { open: boolean; onClos
                   setSubmitted(null);
                 }}
                 enterKeyHint="search"
-                placeholder="Try “cafés in Makati” or “rare Kins”"
+                placeholder="Try “cafés in Daet” or “rare Kins”"
                 aria-label="Search LIBO"
                 className="h-12 w-full rounded-2xl border-2 border-transparent bg-white pl-12 pr-10 text-[15px] shadow-soft outline-none focus:border-orange"
               />
