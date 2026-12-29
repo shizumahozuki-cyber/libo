@@ -31,6 +31,21 @@ test("user registration → onboarding → map", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
 });
 
+test("sign-up still reaches onboarding on a slow connection", async ({ page }) => {
+  // Regression: a refresh used to race the navigation and strand people on the form with an account already made.
+  await page.route(/\/onboarding/, async (route) => {
+    await new Promise((r) => setTimeout(r, 4000));
+    await route.continue().catch(() => {});
+  });
+  await page.goto("/signup");
+  await page.getByLabel("Email").fill(`slow${Date.now()}@test.libo`);
+  await page.getByLabel("Password").fill("explore2026");
+  const submit = page.getByRole("button", { name: "Create account" });
+  await submit.click();
+  await expect(submit).toBeDisabled(); // still busy, so it can't be tapped twice
+  await expect(page).toHaveURL(/\/onboarding/, { timeout: 20_000 });
+});
+
 test.describe("core loop", () => {
   test.use({ geolocation: MOONLIGHT, permissions: ["geolocation"] });
 

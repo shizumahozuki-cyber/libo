@@ -53,7 +53,6 @@ export function Onboarding({ initial }: { initial: { displayName: string; userna
     try {
       const r = await api<{ next: string }>("/api/onboarding", { body: { displayName, username, citySlug: city, interests, avatarUrl, locationEnabled } });
       router.replace(r.next);
-      router.refresh();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Oops — LIBO hit a bump in the road.");
       if (e instanceof ApiError && /username/i.test(e.message)) setStep("you");

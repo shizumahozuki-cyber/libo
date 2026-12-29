@@ -27,7 +27,6 @@ export function Welcome() {
     try {
       const r = await api<{ next: string }>("/api/auth/demo", { body: { account } });
       router.replace(r.next);
-      router.refresh();
     } catch (e) {
       toast.error((e as Error).message);
       setDemoLoading(null);

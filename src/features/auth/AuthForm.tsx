@@ -26,16 +26,17 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     setLoading(true);
     try {
       const res = await api<{ next: string }>(`/api/auth/${mode}`, { body: mode === "signup" ? { email, password, accountType } : { email, password } });
+      // Navigate only: a router.refresh() here races the navigation, and on a slow connection it can land
+      // last and leave the person on this form after their account was already created. The button keeps
+      // its spinner until the next page appears, so nobody is tempted to submit twice.
       router.replace(res.next);
-      router.refresh();
     } catch (err) {
+      setLoading(false);
       if (err instanceof ApiError) {
         const fields = (err.details?.fields ?? {}) as Record<string, string[]>;
         setFieldErrors(Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v[0] ?? ""])));
         if (!Object.keys(fields).length) setError(err.message);
       } else setError("Oops — LIBO hit a bump in the road.");
-    } finally {
-      setLoading(false);
     }
   };
 
