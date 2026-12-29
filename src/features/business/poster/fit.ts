@@ -23,11 +23,12 @@ export function wrap(text: string, max: number, measure: (s: string) => number):
   return lines;
 }
 
-export function fit(text: string, o: { width: number; lines: number; from: number; to: number; weight?: number; measure?: (s: string, size: number) => number }): { size: number; lines: string[] } {
+/** `tall` limits all lines together, so a longer language or name gets smaller letters instead of a bigger box. */
+export function fit(text: string, o: { width: number; lines: number; from: number; to: number; tall?: number; weight?: number; measure?: (s: string, size: number) => number }): { size: number; lines: string[] } {
   const measure = o.measure ?? ((s, size) => width(s, size, o.weight ?? 600));
   for (let size = o.from; size > o.to; size *= 0.95) {
     const lines = wrap(text, o.width, (s) => measure(s, size));
-    if (lines.length <= o.lines && lines.every((l) => measure(l, size) <= o.width)) return { size, lines };
+    if (lines.length <= o.lines && lines.length * size <= (o.tall ?? Infinity) && lines.every((l) => measure(l, size) <= o.width)) return { size, lines };
   }
   // Even the smallest size is too long (a 60-letter word, say): keep what fits and show that there was more.
   const lines = wrap(text, o.width, (s) => measure(s, o.to));

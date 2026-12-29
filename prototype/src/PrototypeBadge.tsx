@@ -26,7 +26,7 @@ export function PrototypeBadge() {
   };
 
   return (
-    <div className="fixed bottom-28 left-2 z-[90] flex flex-col-reverse items-start gap-2">
+    <div className="fixed bottom-28 left-2 z-[90] flex print:hidden flex-col-reverse items-start gap-2">
       <button onClick={() => setOpen(!open)} aria-label="Prototype menu" className="flex size-9 items-center justify-center rounded-full bg-purple/85 text-white shadow-lift">
         {open ? <X className="size-5" /> : <FlaskConical className="size-5" />}
       </button>

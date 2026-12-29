@@ -23,14 +23,17 @@ function Lines({ x, y, text, size, lines, anchor = "start", weight = 600, fill =
   );
 }
 
+/** Room for the words in the speech bubble. Any taller and it would hang in front of the Kin's face. */
+const SPEECH = { shout: 390, why: 132 };
+
 /**
  * The counter poster: the café's own little shop front, with the baby Kin asking to be raised.
  * One SVG for the screen, the printer and the picture export, so they can never differ.
  */
 export const Poster = forwardRef<SVGSVGElement, { data: PosterData; t: T; saveInk?: boolean; className?: string }>(function Poster({ data: { place, kin, reward, qr }, t, saveInk = false, className }, ref) {
   const sign = fit(place, { width: 1180, lines: 1, from: 150, to: 62 });
-  const shout = fit(t("Raise me!"), { width: 1560, lines: 2, from: 370, to: 150, weight: 700 });
-  const why = fit(kin ? t("Every visit helps {kin} grow.", { kin: kin.name }) : t("Check in every time you visit."), { width: 1620, lines: 2, from: 104, to: 70 });
+  const shout = fit(t("Raise me!"), { width: 1560, lines: 2, from: 370, to: 120, tall: SPEECH.shout, weight: 700 });
+  const why = fit(kin ? t("Every visit helps {kin} grow.", { kin: kin.name }) : t("Check in every time you visit."), { width: 1620, lines: 2, from: 104, to: 50, tall: SPEECH.why });
   const steps = [
     t("Scan this with your phone"),
     t("Check in every time you visit"),
