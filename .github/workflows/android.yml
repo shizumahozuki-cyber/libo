@@ -1,0 +1,60 @@
+# Builds the LIBO Android prototype and publishes it as a downloadable app file.
+# Runs on every save to main, or by hand from the Actions tab ("Run workflow").
+name: Android app
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # to publish the app file under Releases
+
+concurrency:
+  group: android-app
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+
+      - name: Check the code
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Play the whole demo in a phone-sized browser
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:prototype
+
+      - name: Build the app file
+        run: |
+          npm run proto:apk
+          cp prototype/android/app/build/outputs/apk/debug/app-debug.apk LIBO.apk
+
+      - name: Publish it under Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Version 0.1.${GITHUB_RUN_NUMBER}, from $(git log -1 --format='%h %s'). On your Android phone, tap LIBO.apk below to download it, then open it to install."
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release edit android-latest --notes "$notes"
+          else
+            gh release create android-latest --prerelease --title "LIBO for Android (latest)" --notes "$notes" --target "$GITHUB_SHA"
+          fi
+          gh release upload android-latest LIBO.apk --clobber

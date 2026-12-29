@@ -21,7 +21,8 @@
     "test:all": "npm run test && npm run test:integration",
     "proto:dev": "vite --config prototype/vite.config.ts",
     "proto:build": "vite build --config prototype/vite.config.ts && cd prototype && npx cap sync android",
-    "proto:apk": "npm run proto:build && cd prototype/android && ./gradlew assembleDebug"
+    "proto:apk": "npm run proto:build && cd prototype/android && ./gradlew assembleDebug",
+    "test:prototype": "playwright test --config playwright.prototype.config.ts --trace off"
   },
   "prisma": {
     "seed": "tsx --conditions=react-server --env-file=.env prisma/seed.ts"

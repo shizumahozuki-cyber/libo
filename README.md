@@ -78,6 +78,23 @@ All use the password `explore2026`.
 
 ---
 
+## Android prototype
+
+`prototype/` packages the real LIBO screens as an Android app with its own demo data, so it runs without a server. The full loop works on one phone: the round purple button switches between the explorer and the café side and resets the demo.
+
+**Get it on a phone.** Every push to `main` makes a new app file (`.github/workflows/android.yml`). On the phone, sign in to GitHub, open this repository's **Releases**, tap **LIBO for Android (latest)**, then `LIBO.apk`. Android asks once to allow installs from the browser. Each build installs over the last one. An app file is only published after the whole demo has been played through automatically.
+
+| Task | Command |
+|---|---|
+| Run it in a browser | `npm run proto:dev` |
+| Test the demo loop and every screen | `npm run test:prototype` |
+| Build the app file (needs the Android SDK) | `npm run proto:apk` |
+| Refresh its demo data from a seeded, running server | `node prototype/scripts/capture.mjs`, then copy `storage/demo` to `prototype/public/api/media/demo` |
+
+It is for demos only. Everything runs on the phone, so nothing in it is secure; the real app decides everything on the server.
+
+---
+
 ## Architecture
 
 ```
@@ -193,7 +210,8 @@ The seed is **idempotent**: it removes previous demo content, including any user
 |---|---|---|
 | Unit (50) | `npm test` | XP calculation, level curve, Kin levels/evolution/abilities and caps, quest progress and period keys, reward eligibility, check-in validation and anti-cheat, streaks, badges, opening hours |
 | Integration (16) | `npm run test:integration` | Real services against a dedicated `libo_test` database: the check-in loop and ledger consistency, rejection, cooldown and daily cap, impossible travel, in-store codes, idempotent retries, concurrent submissions, quest claiming, Max Kin → reward → redemption → reset → repeat, staff RBAC, code expiry and invalidation, inventory, signup/verify/login/reset, business registration → verification → Kin → reward |
-| E2E (3) | `npm run test:e2e` | Registration → onboarding; new explorer Discover → Check-in → XP → Kin; Max Kin → Reward → staff redemption (with reuse rejected) → Kin reset. Re-seeds first. |
+| Prototype (2) | `npm run test:prototype` | The Android demo loop from check-in to Kin reset, and every screen opening without errors. No server needed. |
+| E2E (4) | `npm run test:e2e` | Registration → onboarding, also on a slow connection; new explorer Discover → Check-in → XP → Kin; Max Kin → Reward → staff redemption (with reuse rejected) → Kin reset. Re-seeds first. |
 
 Create the test database first with `createdb libo_test` (or set `TEST_DATABASE_URL`). The integration setup refuses to run against a database whose URL doesn't contain `test`. For E2E with a preinstalled Chromium, set `PW_CHROMIUM_PATH`.
 

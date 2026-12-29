@@ -1,0 +1,27 @@
+import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * Plays the Android prototype bundle in a phone-sized browser. It needs no server or database:
+ * the prototype carries its own demo data. Set PW_CHROMIUM_PATH to use a preinstalled browser.
+ */
+export default defineConfig({
+  testDir: "tests/prototype",
+  timeout: 60_000,
+  workers: 2,
+  fullyParallel: true,
+  use: {
+    baseURL: "http://localhost:4173",
+    ...devices["Pixel 7"],
+    // A phone somewhere else in the country, so check-ins go through the demo's "simulate being here" step.
+    geolocation: { latitude: 10.3157, longitude: 123.8854 },
+    permissions: ["geolocation"],
+    launchOptions: { args: ["--no-sandbox"], ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}) },
+    trace: "off",
+  },
+  webServer: {
+    command: "npx vite build --config prototype/vite.config.ts && npx vite preview --config prototype/vite.config.ts --port 4173 --strictPort",
+    url: "http://localhost:4173",
+    reuseExistingServer: !process.env.CI,
+    timeout: 90_000,
+  },
+});
