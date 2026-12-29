@@ -27,3 +27,9 @@ export const formatEventDate = (iso: string, lang: Lang = "en") =>
   new Date(iso).toLocaleString(localeOf(lang), { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" });
 
 export const priceLevel = (n: number) => "₱".repeat(Math.max(1, Math.min(4, n)));
+
+/** A friendly first guess at someone's name, which they can change right away: "lia.santos92@…" → "Lia". */
+export function nameFromEmail(email: string): string {
+  const word = email.split("@")[0]!.split(/[^\p{L}]+/u).find((w) => w.length > 1);
+  return word ? word[0]!.toUpperCase() + word.slice(1, 30) : "Explorer";
+}

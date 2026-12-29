@@ -4,7 +4,7 @@ import { performCheckin } from "@/server/services/checkin.service";
 import { acceptFriend, addFriend, listFriends, myFriendCode, removeFriend, sendSnack } from "@/server/services/friend.service";
 import { claimQuest } from "@/server/services/quest.service";
 import { getSeason } from "@/server/services/season.service";
-import { getWeekReport } from "@/server/services/business-admin.service";
+import { getBusinessAnalytics, getWeekReport } from "@/server/services/business-admin.service";
 import { resetRateLimits } from "@/server/rate-limit";
 import { asSession, db, day, makeUser, makeWorld, near } from "./world";
 
@@ -91,6 +91,11 @@ describe("going together", () => {
     const { report } = await getWeekReport(asSession(w.owner), w.business.id, 1, day(9));
     expect(report.withFriend).toBe(0); // 1 November is a Sunday, the week before
     expect((await getWeekReport(asSession(w.owner), w.business.id, 2, day(9))).report.withFriend).toBe(2);
+    // The owner's chart: new faces are counted on the day of their very first visit only.
+    const { series, totals } = await getBusinessAnalytics(asSession(w.owner), w.business.id, 30, day(9));
+    expect(series.reduce((sum, d) => sum + d.checkins, 0)).toBe(totals.checkins);
+    expect(series.reduce((sum, d) => sum + d.fresh, 0)).toBe(totals.uniqueVisitors);
+    expect(totals.checkins).toBeGreaterThan(totals.uniqueVisitors);
   });
 
   it("two friends tapping at the same moment still get it exactly once each", async () => {

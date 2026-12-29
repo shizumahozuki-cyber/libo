@@ -10,7 +10,7 @@ import { Tabs } from "@/components/ui/Tabs";
 import { useLang, useT } from "@/i18n";
 import { api } from "@/lib/api";
 
-const AnalyticsChart = dynamic(() => import("@/features/business/AnalyticsChart").then((m) => m.AnalyticsChart), { ssr: false, loading: () => <Skeleton className="h-64" /> });
+const AnalyticsChart = dynamic(() => import("@/features/business/AnalyticsChart").then((m) => m.AnalyticsChart), { ssr: false, loading: () => <Skeleton className="h-66" /> });
 
 export default function AnalyticsPage() {
   return <NeedsBusiness>{(b) => <Inner id={b.id} />}</NeedsBusiness>;
@@ -46,8 +46,8 @@ function Inner({ id }: { id: string }) {
           <details className="rounded-card bg-white p-5 shadow-card">
             <summary className="cursor-pointer font-semibold">{t("Day by day")}</summary>
             <table className="mt-3 w-full text-[15px] tabular-nums">
-              <thead><tr className="text-left text-sm text-ink-soft"><th className="py-1.5 font-semibold">{t("Day")}</th><th className="text-right font-semibold">{t("Check-ins")}</th><th className="text-right font-semibold">{t("Different people")}</th></tr></thead>
-              <tbody>{q.data!.series.slice().reverse().map((r) => <tr key={r.date} className="border-t border-line"><td className="py-2">{new Date(`${r.date}T12:00:00+08:00`).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" })}</td><td className="text-right">{r.checkins}</td><td className="text-right">{r.unique}</td></tr>)}</tbody>
+              <thead><tr className="text-left text-sm text-ink-soft"><th className="py-1.5 font-semibold">{t("Day")}</th><th className="text-right font-semibold">{t("Check-ins")}</th><th className="text-right font-semibold">{t("New faces")}</th></tr></thead>
+              <tbody>{q.data!.series.slice().reverse().map((r) => <tr key={r.date} className="border-t border-line"><td className="py-2">{new Date(`${r.date}T12:00:00+08:00`).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" })}</td><td className="text-right">{r.checkins}</td><td className="text-right">{r.fresh}</td></tr>)}</tbody>
             </table>
           </details>
         </div>

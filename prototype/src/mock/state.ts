@@ -6,6 +6,7 @@
 import snapshotJson from "../data/snapshot.json";
 import { EVENTS, KINS, QUESTS, REWARDS, type DemoKin, type DemoReward } from "../../../prisma/seed-data/content";
 import { DEFAULT_GAME_CONFIG, periodKeyFor, type QuestTypeName } from "@/lib/game";
+import { nameFromEmail } from "@/lib/format";
 import { localDay, onNextWeekday, slide } from "./time";
 import type { BusinessDetailDTO, BusinessSummaryDTO, CareDTO, FriendDTO, FriendsDTO, KinSpeciesDTO, MeDTO, PantryDTO, PersonDTO, RewardDTO } from "@/types/dto";
 import type { ManageDTO } from "@/features/business/types";
@@ -213,7 +214,7 @@ export function newExplorer(email: string, password: string): Explorer {
     email,
     password,
     isDemo: false,
-    profile: { username: local, displayName: local, avatarUrl: null, bio: null, citySlug: null, interests: [], onboarded: false, privacy: { visibility: "PUBLIC", shareActivity: true, allowFriendRequests: true, personalizedRecs: true, locationEnabled: false, notificationsEnabled: true } },
+    profile: { username: local, displayName: nameFromEmail(email), avatarUrl: null, bio: null, citySlug: null, interests: [], onboarded: false, privacy: { visibility: "PUBLIC", shareActivity: true, allowFriendRequests: true, personalizedRecs: true, locationEnabled: false, notificationsEnabled: true } },
     totalXp: 0,
     streak: { current: 0, longest: 0, lastDate: null },
     kins: {},

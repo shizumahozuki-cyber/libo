@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { FlaskConical, Footprints, HandCoins, MapPinPlus, RotateCcw, Store, User, X } from "lucide-react";
+import { Footprints, HandCoins, MapPinPlus, RotateCcw, Store, User, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { currentExplorer, getWorld, resetWorld, save } from "./mock/state";
 import { confirmMyRedemption, friendWalksIn, hasOpenRedemption } from "./mock/backend";
 import { toast } from "@/components/ui/Toast";
+import { cn } from "@/lib/cn";
 
 /**
- * Prototype-only helper: a small floating button to switch between the explorer and
+ * Prototype-only helper: a small tab on the left edge to switch between the explorer and
  * the business view (to play the whole redemption loop on one phone) and to reset the demo.
  */
 export function PrototypeBadge() {
@@ -26,12 +27,13 @@ export function PrototypeBadge() {
   };
 
   return (
-    <div className="fixed bottom-28 left-2 z-[90] flex print:hidden flex-col-reverse items-start gap-2">
-      <button onClick={() => setOpen(!open)} aria-label="Prototype menu" className="flex size-9 items-center justify-center rounded-full bg-purple/85 text-white shadow-lift">
-        {open ? <X className="size-5" /> : <FlaskConical className="size-5" />}
+    <div className="fixed bottom-28 left-0 z-[90] flex flex-col-reverse items-start gap-2 print:hidden">
+      {/* A slim tab on the edge of the screen, so it never covers a word. The part that can be tapped is wider. */}
+      <button onClick={() => setOpen(!open)} aria-label="Prototype menu" aria-expanded={open} className="flex h-14 min-w-6 items-center">
+        <span className={cn("flex h-12 items-center justify-center rounded-r-xl bg-purple text-white shadow-soft", open ? "w-9" : "w-2")}>{open && <X className="size-5" />}</span>
       </button>
       {open && (
-        <div className="w-56 rounded-2xl bg-white p-2 text-sm shadow-lift">
+        <div className="ml-2 w-56 rounded-2xl bg-white p-2 text-sm shadow-lift">
           <p className="t-badge px-2 py-1 text-purple-ink">Prototype</p>
           <button onClick={() => switchTo("jade", "/map")} className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left font-semibold hover:bg-cream"><User className="size-4" /> Explorer view (Jade)</button>
           {hasOpenRedemption() && (

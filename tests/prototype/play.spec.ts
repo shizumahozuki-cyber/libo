@@ -42,7 +42,7 @@ test("friends: say yes to one, send a snack, and get a bonus for going together"
   await page.getByRole("button", { name: "Yes, add" }).click();
   await expect(page.getByRole("button", { name: /^Ria/ })).toBeVisible();
   await page.getByRole("button", { name: /^Bea/ }).click();
-  await page.getByRole("dialog").getByRole("button", { name: /Pandesal/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Send pandesal, \d+ left$/ }).click();
   await expect(page.getByText("Pandesal sent to Bea!")).toBeVisible();
   await page.getByRole("button", { name: /^Bea/ }).click();
   await expect(page.getByText("You can send another one tomorrow.")).toBeVisible();

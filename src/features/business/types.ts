@@ -1,7 +1,8 @@
 export interface Analytics {
   days: number;
   totals: { profileViews: number; mapImpressions: number; discoveries: number; checkins: number; uniqueVisitors: number; repeatVisitors: number; kinInteractions: number; kinCollectors: number; rewardsUnlocked: number; rewardsRedeemed: number; questsCompleted: number; eventParticipation: number };
-  series: { date: string; checkins: number; unique: number }[];
+  /** `fresh`: people who came for the very first time that day. */
+  series: { date: string; checkins: number; fresh: number }[];
 }
 
 export interface ManageDTO {

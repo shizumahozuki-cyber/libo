@@ -69,8 +69,8 @@ export function Onboarding({ initial }: { initial: { displayName: string; userna
   return (
     <div className="min-h-dvh bg-cream">
       <main className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pb-8 pt-safe">
-        <div className="flex items-center gap-3 pt-5">
-          {idx > 0 ? <button onClick={() => setStep(STEPS[idx - 1]!)} aria-label={t("Back")} className="-ml-1 inline-flex size-12 items-center justify-center rounded-2xl bg-white shadow-soft"><ArrowLeft className="size-5" /></button> : <span className="size-10" />}
+        <div className="flex min-h-17 items-center gap-3 pt-5">
+          {idx > 0 && <button onClick={() => setStep(STEPS[idx - 1]!)} aria-label={t("Back")} className="-ml-1 inline-flex size-12 items-center justify-center rounded-2xl bg-white shadow-soft"><ArrowLeft className="size-5" /></button>}
           <div className="flex flex-1 gap-1.5" role="img" aria-label={t("Step {n} of {max}", { n: idx + 1, max: STEPS.length })}>
             {STEPS.map((s, i) => <span key={s} className={cn("h-2 flex-1 rounded-full", i <= idx ? "bg-orange" : "bg-ink/10")} />)}
           </div>

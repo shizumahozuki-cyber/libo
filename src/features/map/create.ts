@@ -36,6 +36,7 @@ export async function createMap(container: HTMLElement, o: { center: { lat: numb
   }
   map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
   map.on("styleimagemissing", (ev) => {
+    if (ev.id === "pin") return void map.addImage("pin", { width: 1, height: 1, data: new Uint8Array(4) }); // one see-through dot
     const found = landmarkImages().find((x) => x.id === ev.id);
     if (!found) return;
     const img = new Image(104, 104);

@@ -5,13 +5,12 @@ import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, MapPin, Search, X } from "lucide-react";
 import { api, qs } from "@/lib/api";
+import type { Suggestion } from "@/lib/search";
 import type { BusinessSummaryDTO } from "@/types/dto";
 import { BusinessCard } from "@/features/businesses/BusinessCard";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { useSay, useT } from "@/i18n";
-
-type Suggestion = { kind: "place"; label: string; href: string } | { kind: "query"; label: string; query: string };
 
 function useDebounced<T>(v: T, ms: number) {
   const [d, setD] = useState(v);
@@ -85,14 +84,15 @@ export function SearchOverlay({ open, onClose, origin }: { open: boolean; onClos
           <div className="mx-auto max-w-xl px-4 pb-10">
             {!submitted ? (
               <ul className="space-y-1" aria-label={t("Suggestions")}>
-                {(suggest.data?.suggestions ?? []).map((s) => (
-                  <li key={s.label}>
+                {[...(text.trim().length > 1 ? [{ kind: "typed" as const, label: t("Search for “{text}”", { text: text.trim() }) }] : []), ...(suggest.data?.suggestions ?? [])].map((s) => (
+                  <li key={`${s.kind} ${s.label}`}>
                     <button
-                      onClick={() => (s.kind === "place" ? router.push(s.href) : run(s.query))}
+                      type="button"
+                      onClick={() => (s.kind === "place" ? router.push(s.href) : run(s.kind === "typed" ? text : say(s.label)))}
                       className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-white"
                     >
-                      <span className="flex size-10 items-center justify-center rounded-xl bg-white shadow-soft">{s.kind === "place" ? <MapPin className="size-4 text-orange" /> : <Search className="size-4 text-ink-soft" />}</span>
-                      <span className="font-semibold">{s.kind === "query" ? say(s.label) : s.label}</span>
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white shadow-soft">{s.kind === "place" ? <MapPin className="size-4 text-orange" /> : <Search className="size-4 text-ink-soft" />}</span>
+                      <span className="min-w-0"><span className="block truncate font-semibold">{s.kind === "query" ? say(s.label) : s.label}</span>{s.kind === "place" && <span className="t-caption block truncate">{s.about.map(say).join(", ")}</span>}</span>
                     </button>
                   </li>
                 ))}

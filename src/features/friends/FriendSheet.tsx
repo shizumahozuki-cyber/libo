@@ -58,8 +58,8 @@ function Inner({ f, onClose }: { f: FriendDTO; onClose: () => void }) {
       {f.snackSent ? (
         <p className="mt-1 text-ink-soft">{t("You can send another one tomorrow.")}</p>
       ) : mine.length ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {mine.map((s) => <button type="button" key={s} disabled={send.isPending} onClick={() => send.mutate(s)} className="flex min-w-20 flex-col items-center rounded-2xl bg-cream px-3 py-2.5 transition active:scale-95 disabled:opacity-50"><SnackArt snack={s} size={44} /><span className="mt-0.5 text-sm font-semibold">{t(SNACK_NAME[s])}</span><span className="text-xs text-ink-soft">{t("you have {n}", { n: snacks![s] })}</span></button>)}
+        <div className="mt-3 grid grid-flow-col auto-cols-[minmax(0,5.25rem)] gap-2">
+          {mine.map((s) => <button type="button" key={s} disabled={send.isPending} onClick={() => send.mutate(s)} aria-label={t("Send {snack}, {n} left", { snack: t(SNACK_NAME[s]).toLowerCase(), n: snacks![s] })} className="relative flex flex-col items-center rounded-2xl bg-cream py-2.5 transition active:scale-95 disabled:opacity-50"><SnackArt snack={s} size={44} /><span className="mt-0.5 text-xs font-semibold leading-tight">{t(SNACK_NAME[s])}</span><span className="absolute right-0.5 top-0.5 min-w-5.5 rounded-full bg-dark px-1 text-center text-xs font-bold leading-[22px] text-cream">{snacks![s]}</span></button>)}
         </div>
       ) : <p className="mt-1 text-ink-soft">{t("Your bag is empty. Every visit brings a new snack.")}</p>}
       <div className="mt-7 border-t border-line pt-3">

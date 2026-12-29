@@ -72,7 +72,7 @@ function Row({ f, n, onOpen }: { f: FriendDTO; n: number | null; onOpen: () => v
     <li>
       <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition hover:bg-cream active:scale-[0.99]">
         <span className="relative shrink-0"><Avatar name={f.displayName} src={f.avatarUrl} size={48} />{f.buddy && <span className="absolute -bottom-2 -right-3 flex size-8 items-center justify-center rounded-full bg-white shadow-soft"><KinArt artworkKey={f.buddy.artworkKey} size={28} /></span>}</span>
-        <span className="min-w-0 flex-1 pl-1.5"><span className="block truncate font-semibold">{f.displayName}</span><span className="t-caption block truncate">{f.last ? `${f.last.place.name}, ${visitDay(f.last.day, t, locale)}` : f.buddy ? t("with {kin}", { kin: f.buddy.name }) : `@${f.username}`}</span></span>
+        <span className="min-w-0 flex-1 pl-1.5"><span className="block truncate font-semibold">{f.displayName}</span><span className="t-caption line-clamp-2 leading-snug">{f.last ? `${f.last.place.name}, ${visitDay(f.last.day, t, locale)}` : f.buddy ? t("with {kin}", { kin: f.buddy.name }) : `@${f.username}`}</span></span>
         <Count n={n} />
         <ChevronRight className="size-5 text-ink-faint" aria-hidden />
       </button>

@@ -7,6 +7,7 @@ import { AppError } from "../errors";
 import { burnPasswordCheck, hashPassword, passwordSchema, verifyPassword } from "../auth/password";
 import { email as mailer } from "../adapters/email";
 import { env } from "../env";
+import { nameFromEmail } from "@/lib/format";
 import { track } from "../adapters/analytics";
 import { audit } from "./audit";
 
@@ -65,7 +66,7 @@ export async function signup(input: z.infer<typeof signupSchema>) {
       email: input.email,
       passwordHash,
       role: input.accountType === "business" ? "BUSINESS_OWNER" : "USER",
-      profile: { create: { username: await uniqueUsername(localPart), displayName: localPart.slice(0, 30) } },
+      profile: { create: { username: await uniqueUsername(localPart), displayName: nameFromEmail(input.email) } },
       collections: { create: { name: "Saved places", isDefault: true } },
     },
   });
@@ -127,7 +128,7 @@ export async function upsertOAuthUser(provider: string, providerAccountId: strin
     data: {
       email: emailAddr,
       emailVerified: new Date(),
-      profile: { create: { username: await uniqueUsername(localPart), displayName: (name ?? localPart).slice(0, 30) } },
+      profile: { create: { username: await uniqueUsername(localPart), displayName: (name ?? nameFromEmail(emailAddr)).slice(0, 30) } },
       collections: { create: { name: "Saved places", isDefault: true } },
       oauthAccounts: { create: { provider, providerAccountId } },
     },

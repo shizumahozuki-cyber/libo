@@ -54,7 +54,7 @@ function Inner({ id }: { id: string }) {
           <Link href="/business/report" className="-my-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-orange-ink">{t("See your week")} <ArrowRight className="size-4" aria-hidden /></Link>
         </div>
         {r ? (
-          <dl className="mt-3 grid grid-cols-3 gap-2">
+          <dl className="mt-3 grid grid-cols-[auto_auto_auto] gap-4">
             {([[t("visits"), r.visits], [t("new faces"), r.newFaces], [t("came back"), r.cameBack]] as const).map(([label, n]) => (
               <div key={label} className="flex flex-col-reverse"><dt className="text-sm font-medium text-ink-soft">{label}</dt><dd className="font-display text-4xl font-semibold tabular-nums">{n}</dd></div>
             ))}

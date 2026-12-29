@@ -108,9 +108,10 @@ export default function LiboMap({ center, zoom = 15.2, places, selectedId, onSel
     }
   }, [map, places]);
 
-  // Fold overlapping markers together and stack nearer ones in front.
+  // Fold overlapping markers together, stack nearer ones in front, and keep the names on the map clear of them.
   useEffect(() => {
     if (!map) return;
+    let standing = "";
     const arrange = () => {
       const spots = [...pins.current.values()].map(({ place }) => {
         const at = map.project([place.lng, place.lat]);
@@ -132,11 +133,19 @@ export default function LiboMap({ center, zoom = 15.2, places, selectedId, onSel
         }
       }
       map.getContainer().classList.toggle("lm-names", map.getZoom() >= 16);
+      const now = [...shown.keys()].sort().join();
+      const room = map.getSource<maplibregl.GeoJSONSource>("pins"); // not there until the map has loaded
+      if (room && now !== standing) {
+        standing = now;
+        room.setData({ type: "FeatureCollection", features: [...shown.keys()].map((id) => { const { lng, lat, kin } = pins.current.get(id)!.place; return { type: "Feature", geometry: { type: "Point", coordinates: [lng, lat] }, properties: { kin: Boolean(kin) } }; }) });
+      }
     };
     arrange();
+    map.on("load", arrange);
     map.on("moveend", arrange);
     map.on("zoom", arrange);
     return () => {
+      map.off("load", arrange);
       map.off("moveend", arrange);
       map.off("zoom", arrange);
     };

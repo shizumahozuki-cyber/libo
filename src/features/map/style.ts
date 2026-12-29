@@ -10,6 +10,10 @@ type Stops = [number, number][];
 const grow = (stops: Stops): ExpressionSpecification => ["interpolate", ["exponential", 1.6], ["zoom"], ...stops.flat()] as ExpressionSpecification;
 const fade = (stops: Stops): ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], ...stops.flat()] as ExpressionSpecification;
 
+/** Where a landmark's name may go around its picture, best side first. A side taken by a pin is skipped. */
+const SIDES = { left: ["left", [1.7, -1.1]], right: ["right", [-1.6, -1.1]], top: ["top", [0, 0.2]], bottom: ["bottom", [0, -3.6]] };
+const around = (...order: (keyof typeof SIDES)[]) => ["literal", order.flatMap((s) => SIDES[s])] as unknown as ExpressionSpecification;
+
 const area = (k: string, color: string): LayerSpecification => ({ id: `area-${k}`, type: "fill", source: "base", "source-layer": "area", filter: ["==", ["get", "k"], k], paint: { "fill-color": color, "fill-antialias": true } });
 
 function road(k: string, color: string, edge: string, width: Stops, minzoom: number): { edge: LayerSpecification; fill: LayerSpecification } {
@@ -39,6 +43,7 @@ export function liboMapStyle(region: MapRegion = HOME_REGION): StyleSpecificatio
     sources: {
       base: { type: "vector", url: `pmtiles://${region.id}-base`, attribution: region.attribution },
       town: { type: "vector", url: `pmtiles://${region.id}-town` },
+      pins: { type: "geojson", data: { type: "FeatureCollection", features: [] } }, // where LiboMap says pins stand
     },
     light: { anchor: "map", position: [1.3, 205, 42], color: "#fff4e0", intensity: 0.32 },
     layers: [
@@ -75,14 +80,18 @@ export function liboMapStyle(region: MapRegion = HOME_REGION): StyleSpecificatio
       },
       {
         id: "landmarks", type: "symbol", source: "base", "source-layer": "label", minzoom: 14, filter: ["==", ["get", "k"], "landmark"],
-        layout: { "icon-image": ["concat", "landmark-", ["get", "i"]], "icon-size": fade([[14, 0.62], [17, 1]]), "icon-anchor": "bottom", "icon-allow-overlap": true, "text-field": ["step", ["zoom"], "", 15, ["get", "n"]], "text-font": MAP_FONTS.display, "text-size": fade([[15, 11.5], [18, 14]]), "text-anchor": ["get", "a"], "text-offset": ["match", ["get", "a"], "left", ["literal", [1.7, -1.1]], "right", ["literal", [-1.6, -1.1]], ["literal", [0, 0.2]]], "text-justify": "auto", "text-max-width": 8, "text-optional": true, "text-padding": 4 },
+        layout: { "icon-image": ["concat", "landmark-", ["get", "i"]], "icon-size": fade([[14, 0.62], [17, 1]]), "icon-anchor": "bottom", "icon-allow-overlap": true, "text-field": ["step", ["zoom"], "", 15, ["get", "n"]], "text-font": MAP_FONTS.display, "text-size": fade([[15, 11.5], [18, 14]]), "text-variable-anchor-offset": ["match", ["get", "a"], "left", around("left", "right", "top", "bottom"), "right", around("right", "left", "top", "bottom"), around("top", "left", "right", "bottom")], "text-justify": "auto", "text-max-width": 8, "text-optional": true, "text-padding": 4 },
         paint: { "text-color": c.label, "text-halo-color": c.halo, "text-halo-width": 1.8 },
       },
       {
         id: "towns", type: "symbol", source: "base", "source-layer": "label", minzoom: 7, maxzoom: 14.6, filter: ["==", ["get", "k"], "town"],
-        layout: { "text-field": ["get", "n"], "text-font": MAP_FONTS.display, "text-size": fade([[8, 12], [11, 17], [14, 24]]), "text-padding": 4 },
+        layout: { "text-field": ["get", "n"], "text-font": MAP_FONTS.display, "text-size": fade([[8, 12], [11, 17], [14, 24]]), "text-padding": 4, "text-variable-anchor-offset": ["center", [0, 0], "top", [0, 0.7], "left", [2.2, -1], "right", [-2.2, -1], "bottom", [0, -4]] },
         paint: { "text-color": c.label, "text-halo-color": c.halo, "text-halo-width": 2.2 },
       },
+      // Nothing to see here: these two keep the room where a pin and its name stand, so no other name ends up behind
+      // a Kin. The pins themselves are ordinary elements on top of the map. The last layers choose their place first.
+      { id: "pin-names", type: "symbol", source: "pins", minzoom: 16, layout: { "icon-image": "pin", "icon-allow-overlap": true, "icon-padding": [0, 58, 26, 58] } },
+      { id: "pins", type: "symbol", source: "pins", layout: { "icon-image": "pin", "icon-allow-overlap": true, "icon-padding": ["case", ["get", "kin"], ["literal", [80, 42, 3, 42]], ["literal", [60, 28, 3, 28]]] } },
     ],
   };
 }

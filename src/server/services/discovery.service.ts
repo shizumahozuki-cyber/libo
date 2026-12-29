@@ -1,122 +1,74 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
-import { RARITY_ORDER, type LatLng } from "@/lib/game";
+import { boundingBox, RARITY_ORDER, type LatLng } from "@/lib/game";
 import type { BusinessSummaryDTO, EventDTO } from "@/types/dto";
 import { HOME_REGION } from "@/services/map/pack";
+import { FIRST_SUGGESTIONS, isNamed, kindsLike, parseSearch, suggest, THINGS_TO_DO, type ParsedSearch } from "@/lib/search";
 import { db } from "../db";
-import { publishedWhere, summaryInclude, toEventDTO, toSummaries, applyFilters, type NearbyFilters } from "./business.service";
+import { publishedWhere, summaryInclude, toEventDTO, toSummaries, applyFilters } from "./business.service";
 
-/**
- * Search understands plain names plus a few natural intents:
- * "near me", "rare kins", "with rewards", "open now", "new", "things to do", "cafes in Daet".
- */
-interface ParsedQuery {
-  text: string;
-  place: string | null;
-  intents: NearbyFilters & { nearMe?: boolean; thingsToDo?: boolean; events?: boolean };
-}
-
-const CATEGORY_SYNONYMS: Record<string, string> = {
-  cafe: "coffee", cafes: "coffee", café: "coffee", cafés: "coffee", coffee: "coffee", kape: "coffee",
-  food: "food", restaurant: "food", restaurants: "food", eat: "food", kain: "food",
-  shop: "shopping", shops: "shopping", shopping: "shopping",
-  bar: "nightlife", bars: "nightlife", nightlife: "nightlife",
-  gym: "fitness", fitness: "fitness", art: "arts", arts: "arts", gallery: "arts", museum: "arts",
-  park: "nature", parks: "nature", nature: "nature", games: "gaming", gaming: "gaming", arcade: "gaming",
-};
-
-export function parseSearch(raw: string): ParsedQuery {
-  let q = ` ${raw.toLowerCase().trim()} `;
-  const intents: ParsedQuery["intents"] = {};
-  const take = (re: RegExp) => {
-    const hit = re.test(q);
-    if (hit) q = q.replace(re, " ");
-    return hit;
-  };
-  if (take(/\b(near me|nearby|around me|places near me)\b/)) intents.nearMe = true;
-  if (take(/\brare\s*kins?\b/)) intents.rareKins = true;
-  if (take(/\b(with\s+)?rewards?\b/)) intents.rewards = true;
-  if (take(/\bopen\s*now\b/)) intents.openNow = true;
-  if (take(/\b(new|newest)\b/)) intents.isNew = true;
-  if (take(/\bquests?\b/)) intents.quests = true;
-  if (take(/\b(events?|happening)\b/)) intents.events = true;
-  if (take(/\bthings to do\b/)) intents.thingsToDo = true;
-  let place: string | null = null;
-  const inMatch = q.match(/\s(?:in|at|sa)\s+([a-z\s]+?)\s*$/);
-  if (inMatch?.[1]) {
-    place = inMatch[1].trim();
-    q = q.replace(inMatch[0], " ");
-  }
-  const words = q.split(/\s+/).filter(Boolean);
-  const cats = new Set<string>();
-  const rest: string[] = [];
-  for (const w of words) {
-    const c = CATEGORY_SYNONYMS[w];
-    if (c) cats.add(c);
-    else rest.push(w);
-  }
-  if (cats.size) intents.categories = [...cats];
-  return { text: rest.join(" ").trim(), place, intents };
-}
+const RARE_AND_UP = (Object.keys(RARITY_ORDER) as (keyof typeof RARITY_ORDER)[]).filter((r) => RARITY_ORDER[r] >= RARITY_ORDER.RARE);
 
 export async function searchBusinesses(raw: string, origin: LatLng | null, userId: string | null) {
   const parsed = parseSearch(raw);
-  const and: Prisma.BusinessWhereInput[] = [publishedWhere()];
-  if (parsed.text) {
-    const t = parsed.text;
+  let results = await find(raw, parsed, origin, userId);
+  // Nothing within reach: the closest ones are more use than an empty page.
+  if (!results.length && parsed.intents.nearMe) results = await find(raw, { ...parsed, intents: { ...parsed.intents, nearMe: false } }, origin, userId);
+  return { query: raw, parsed, results };
+}
+
+async function find(raw: string, { text, place, intents }: ParsedSearch, origin: LatLng | null, userId: string | null) {
+  const like = (contains: string) => ({ contains, mode: "insensitive" as const });
+  const and: Prisma.BusinessWhereInput[] = [];
+  if (text) {
+    // Tags are phrases ("live music"), so a word inside one has to count too.
+    const tagged = await db.$queryRaw<{ id: string }[]>`SELECT id FROM "Business" WHERE EXISTS (SELECT 1 FROM unnest(tags || cuisine) AS tag WHERE position(${text} IN lower(tag)) > 0)`;
     and.push({
       OR: [
-        { name: { contains: t, mode: "insensitive" } },
-        { tagline: { contains: t, mode: "insensitive" } },
-        { description: { contains: t, mode: "insensitive" } },
-        { tags: { hasSome: t.split(" ") } },
-        { cuisine: { hasSome: t.split(" ").map((w) => w[0]!.toUpperCase() + w.slice(1)) } },
-        { category: { name: { contains: t, mode: "insensitive" } } },
-        { neighborhood: { name: { contains: t, mode: "insensitive" } } },
-        { rewards: { some: { isActive: true, title: { contains: t, mode: "insensitive" } } } },
-        { events: { some: { isActive: true, name: { contains: t, mode: "insensitive" } } } },
-        { kinSpecies: { some: { name: { contains: t, mode: "insensitive" } } } },
+        { name: like(text) },
+        { tagline: like(text) },
+        { description: like(text) },
+        { id: { in: tagged.map((b) => b.id) } },
+        { category: { name: like(text) } },
+        { neighborhood: { name: like(text) } },
+        { rewards: { some: { isActive: true, title: like(text) } } },
+        { events: { some: { isActive: true, name: like(text) } } },
+        { kinSpecies: { some: { name: like(text) } } },
       ],
     });
   }
-  if (parsed.place) {
-    const p = parsed.place;
-    and.push({ OR: [{ city: { name: { contains: p, mode: "insensitive" } } }, { neighborhood: { name: { contains: p, mode: "insensitive" } } }] });
+  if (place) and.push({ OR: [{ city: { name: like(place) } }, { neighborhood: { name: like(place) } }] });
+  if (intents.categories) and.push({ category: { slug: { in: intents.categories } } });
+  if (intents.thingsToDo) and.push({ category: { slug: { in: THINGS_TO_DO } } });
+  if (intents.events) and.push({ events: { some: { isActive: true, endsAt: { gte: new Date() } } } });
+  // The wishes the database can narrow down; applyFilters below has the last word on all of them.
+  if (intents.rareKins) and.push({ kinSpecies: { some: { rarity: { in: RARE_AND_UP } } } });
+  if (intents.rewards) and.push({ rewards: { some: { isActive: true } } });
+  if (intents.quests) and.push({ quests: { some: { isActive: true } } });
+  if (intents.nearMe && origin) {
+    const box = boundingBox(origin, 5000);
+    and.push({ locations: { some: { isPrimary: true, lat: { gte: box.minLat, lte: box.maxLat }, lng: { gte: box.minLng, lte: box.maxLng } } } });
   }
-  if (parsed.intents.thingsToDo) and.push({ category: { slug: { in: ["entertainment", "arts", "nature", "gaming", "family"] } } });
-  if (parsed.intents.events) and.push({ events: { some: { isActive: true, endsAt: { gte: new Date() } } } });
 
-  const rows = await db.business.findMany({ where: { AND: and }, include: summaryInclude, take: 60 });
-  let list = applyFilters(await toSummaries(rows, { userId, origin }), parsed.intents);
-  if (parsed.intents.nearMe && origin) list = list.filter((b) => (b.distanceM ?? Infinity) < 5000);
-  list.sort((a, b) => (a.distanceM ?? 1e12) - (b.distanceM ?? 1e12));
-  return { query: raw, parsed, results: list };
+  const narrowed: Prisma.BusinessWhereInput = and.length ? { OR: [{ AND: and }, { name: like(raw.trim()) }] } : {};
+  const rows = await db.business.findMany({ where: { AND: [publishedWhere(), narrowed] }, include: summaryInclude, take: 100 });
+  const found = await toSummaries(rows, { userId, origin });
+  const fits = new Set(applyFilters(found, intents).filter((b) => !intents.nearMe || !origin || (b.distanceM ?? Infinity) < 5000));
+  return found.filter((b) => isNamed(b.name, raw) || fits.has(b)).sort((a, b) => (a.distanceM ?? 1e12) - (b.distanceM ?? 1e12));
 }
 
-export async function searchSuggestions(prefix: string) {
-  const p = prefix.trim();
-  if (p.length < 2) return { suggestions: DEFAULT_SUGGESTIONS };
-  const [biz, hoods, cats] = await Promise.all([
-    db.business.findMany({ where: { ...publishedWhere(), name: { contains: p, mode: "insensitive" } }, select: { name: true, slug: true }, take: 5 }),
-    db.neighborhood.findMany({ where: { name: { contains: p, mode: "insensitive" } }, select: { name: true }, take: 3 }),
-    db.category.findMany({ where: { name: { contains: p, mode: "insensitive" } }, select: { name: true }, take: 3 }),
+export async function searchSuggestions(typed: string) {
+  const p = typed.trim();
+  if (p.length < 2) return { suggestions: FIRST_SUGGESTIONS };
+  const like = { contains: p, mode: "insensitive" as const };
+  const open = { businesses: { some: publishedWhere() } }; // never suggest something that leads nowhere
+  const [kinds, places, areas] = await Promise.all([
+    db.category.findMany({ where: { ...open, OR: [{ name: like }, { slug: { in: kindsLike(p) } }] }, select: { name: true }, orderBy: { sortOrder: "asc" }, take: 3 }),
+    db.business.findMany({ where: { ...publishedWhere(), name: like }, select: { name: true, slug: true, category: { select: { name: true } }, neighborhood: { select: { name: true } }, city: { select: { name: true } } }, orderBy: { name: "asc" }, take: 5 }),
+    db.neighborhood.findMany({ where: { ...open, name: like }, select: { name: true }, take: 3 }),
   ]);
-  return {
-    suggestions: [
-      ...biz.map((b) => ({ kind: "place" as const, label: b.name, href: `/place/${b.slug}` })),
-      ...cats.map((c) => ({ kind: "query" as const, label: `${c.name} near me`, query: `${c.name} near me` })),
-      ...hoods.map((h) => ({ kind: "query" as const, label: `Things to do in ${h.name}`, query: `things to do in ${h.name}` })),
-    ],
-  };
+  return { suggestions: suggest({ kinds: kinds.map((k) => k.name), places: places.map((b) => ({ name: b.name, slug: b.slug, about: [b.category.name, b.neighborhood?.name ?? b.city.name] })), areas: areas.map((a) => a.name) }) };
 }
-
-const DEFAULT_SUGGESTIONS = [
-  { kind: "query" as const, label: "Coffee near me", query: "coffee near me" },
-  { kind: "query" as const, label: "Restaurants with rewards", query: "restaurants with rewards" },
-  { kind: "query" as const, label: "Rare Kins", query: "rare kins" },
-  { kind: "query" as const, label: "Cafés in Daet", query: "cafes in daet" },
-  { kind: "query" as const, label: "Things to do", query: "things to do" },
-];
 
 // ─── Explore feed ──────────────────────────────────────────────────────────
 

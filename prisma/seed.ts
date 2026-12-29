@@ -109,8 +109,10 @@ async function main() {
     const row = await db.city.upsert({ where: { slug: c.slug }, create: city, update: city });
     for (const n of neighborhoods) await db.neighborhood.upsert({ where: { cityId_slug: { cityId: row.id, slug: n.slug } }, create: { ...n, cityId: row.id }, update: n });
   }
-  // Cities from an older demo that nothing uses any more would still show up in onboarding.
-  await db.city.deleteMany({ where: { slug: { notIn: CITIES.map((c) => c.slug) }, businesses: { none: {} }, profiles: { none: {} } } });
+  // Towns from an older demo with no places left would still show up in onboarding.
+  const leftover = { slug: { notIn: CITIES.map((c) => c.slug) }, businesses: { none: {} } };
+  await db.profile.updateMany({ where: { city: leftover }, data: { cityId: null } });
+  await db.city.deleteMany({ where: leftover });
   const cities = new Map((await db.city.findMany({ include: { neighborhoods: true } })).map((c) => [c.slug, c]));
   for (const b of BADGES) await db.badge.upsert({ where: { slug: b.slug }, create: b, update: b });
 

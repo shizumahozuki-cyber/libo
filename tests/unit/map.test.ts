@@ -1,7 +1,10 @@
+import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { describe, expect, it } from "vitest";
 import { declutter, type Spot } from "@/features/map/declutter";
+import { liboMapStyle } from "@/features/map/style";
 import { HOME_REGION, inRegion } from "@/services/map/pack";
 import { BUSINESSES, CITIES } from "../../prisma/seed-data/content";
+import snapshot from "../../prototype/src/data/snapshot.json";
 
 const spot = (id: string, x: number, y: number, priority = 0): Spot => ({ id, x, y, priority });
 
@@ -40,4 +43,18 @@ describe("Camarines Norte map", () => {
     expect(inRegion(HOME_REGION.center)).toBe(true);
     expect(inRegion({ lat: 14.5995, lng: 120.9842 })).toBe(false);
   });
+});
+
+describe("the map's look", () => {
+  const style = liboMapStyle();
+  it("is a style the map can draw", () => {
+    expect(validateStyleMin(style).map((e) => e.message)).toEqual([]);
+  });
+  it("gives pins their place before any name, so names keep out from under the Kins", () => {
+    expect(style.layers.at(-1)!.id).toBe("pins");
+  });
+});
+
+it("the phone version offers exactly the towns LIBO starts in", () => {
+  expect(snapshot.meta.cities.map((c) => c.name).sort()).toEqual(CITIES.map((c) => c.name).sort());
 });

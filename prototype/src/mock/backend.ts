@@ -57,6 +57,7 @@ import {
 import { BADGES, type DemoKin } from "../../../prisma/seed-data/content";
 import { visitsToKinLevel } from "@/lib/game/kin";
 import { getTemplate } from "@/lib/kin-templates";
+import { FIRST_SUGGESTIONS, isNamed, kindsLike, parseSearch, suggest, THINGS_TO_DO } from "@/lib/search";
 import type { MetaDTO } from "@/hooks/queries";
 import type { ManageDTO } from "@/features/business/types";
 import type { BusinessDetailDTO, BusinessSummaryDTO, CareDTO, FriendDTO, KinSpeciesDTO, MeDTO, PersonDTO, RewardDTO } from "@/types/dto";
@@ -672,46 +673,44 @@ on("GET", "/api/businesses/nearby", (_m, q) => {
     .sort((a, b) => (a.distanceM ?? 0) - (b.distanceM ?? 0));
   return ok({ items });
 });
-const SYN: Record<string, string> = { cafe: "coffee", cafes: "coffee", café: "coffee", cafés: "coffee", restaurant: "food", restaurants: "food", bar: "nightlife", bars: "nightlife", gym: "fitness", arcade: "gaming" };
 on("GET", "/api/businesses/search", (_m, q) => {
-  const x = currentExplorer();
   const o = origin(q);
-  const raw = (q.get("q") ?? "").toLowerCase();
-  let text = ` ${raw} `;
-  const intents = { rewards: /rewards?/.test(text), rare: /rare\s*kins?/.test(text), open: /open now/.test(text), near: /near me|nearby/.test(text), todo: /things to do/.test(text) };
-  text = text.replace(/rare\s*kins?|with rewards?|rewards?|open now|near me|nearby|things to do|places/g, " ");
-  const place = text.match(/\s(?:in|at)\s+([a-z\s]+?)\s*$/)?.[1]?.trim() ?? null;
-  if (place) text = text.replace(/\s(?:in|at)\s+[a-z\s]+$/, " ");
-  const words = text.split(/\s+/).filter(Boolean).map((w) => SYN[w] ?? w);
+  const raw = q.get("q") ?? "";
+  const { text, place, intents: f } = parseSearch(raw);
+  const x = currentExplorer();
   const results = allPlaces()
     .map((b) => summary(b, x, o))
     .filter((b) => {
+      if (isNamed(b.name, raw)) return true;
       const d = bizBySlug(b.slug)!;
-      const hay = [b.name, b.tagline, b.category.slug, b.category.name, b.neighborhood, b.city, ...d.tags, ...d.cuisine, b.kin?.name, b.rewardTitle].join(" ").toLowerCase();
+      const hay = [b.name, b.tagline, d.description, b.category.name, b.neighborhood, b.city, ...d.tags, ...d.cuisine, b.kin?.name, b.rewardTitle, ...d.events.map((e) => e.name)].join(" ").toLowerCase();
       return (
-        words.every((w) => hay.includes(w)) &&
+        text.split(" ").every((w) => hay.includes(w)) &&
         (!place || `${b.city} ${b.neighborhood}`.toLowerCase().includes(place)) &&
-        (!intents.rewards || b.rewardTitle) &&
-        (!intents.rare || (b.kin && RARITY_ORDER[b.kin.rarity] >= RARITY_ORDER.RARE)) &&
-        (!intents.open || b.isOpenNow) &&
-        (!intents.near || (b.distanceM ?? Infinity) < 5000) &&
-        (!intents.todo || ["entertainment", "arts", "nature", "gaming", "family", "travel"].includes(b.category.slug) || d.tags.includes("things to do"))
+        (!f.categories || f.categories.includes(b.category.slug)) &&
+        (!f.thingsToDo || THINGS_TO_DO.includes(b.category.slug)) &&
+        (!f.events || b.hasEvent) && (!f.quests || b.hasQuest) && (!f.isNew || b.isNew) && (!f.rewards || b.rewardTitle) && (!f.openNow || b.isOpenNow) &&
+        (!f.rareKins || (b.kin && RARITY_ORDER[b.kin.rarity] >= RARITY_ORDER.RARE))
       );
     })
     .sort((a, b) => (a.distanceM ?? 1e12) - (b.distanceM ?? 1e12));
-  return ok({ query: raw, results });
+  const close = f.nearMe ? results.filter((b) => (b.distanceM ?? 0) < 5000) : results;
+  return ok({ query: raw, results: close.length ? close : results }); // the closest ones beat an empty page
 });
 on("GET", "/api/search/suggest", (_m, q) => {
   const p = (q.get("q") ?? "").trim().toLowerCase();
-  const defaults = [
-    { kind: "query", label: "Coffee near me", query: "coffee near me" },
-    { kind: "query", label: "Restaurants with rewards", query: "restaurants with rewards" },
-    { kind: "query", label: "Rare Kins", query: "rare kins" },
-    { kind: "query", label: "Cafés in Daet", query: "cafes in daet" },
-    { kind: "query", label: "Things to do", query: "things to do" },
-  ];
-  if (p.length < 2) return ok({ suggestions: defaults });
-  return ok({ suggestions: allPlaces().filter((b) => b.name.toLowerCase().includes(p)).slice(0, 6).map((b) => ({ kind: "place", label: b.name, href: `/place/${b.slug}` })) });
+  if (p.length < 2) return ok({ suggestions: FIRST_SUGGESTIONS });
+  const all = allPlaces();
+  const likely = kindsLike(p);
+  const has = (s: string | null) => Boolean(s?.toLowerCase().includes(p));
+  const unique = (list: string[]) => [...new Set(list)];
+  return ok({
+    suggestions: suggest({
+      kinds: unique(all.filter((b) => has(b.category.name) || likely.includes(b.category.slug)).map((b) => b.category.name)),
+      places: all.filter((b) => has(b.name)).sort((a, b) => a.name.localeCompare(b.name)).map((b) => ({ name: b.name, slug: b.slug, about: [b.category.name, b.neighborhood ?? b.city] })),
+      areas: unique(all.flatMap((b) => (has(b.neighborhood) ? [b.neighborhood!] : []))),
+    }),
+  });
 });
 on("GET", "/api/businesses/:id", (m, q) => {
   const d = businessDetail(m[1]!, currentExplorer(), origin(q));
@@ -1048,7 +1047,7 @@ on("GET", "/api/businesses/:id/analytics", forOwner((place, _m, q) => {
   const people = new Set(visits.map((v) => v.who));
   const series = Array.from({ length: days }, (_, i) => localDateKey(new Date(Date.now() - (days - 1 - i) * 86_400_000), TZ)).map((date) => {
     const on = visits.filter((v) => localDateKey(new Date(v.at), TZ) === date);
-    return { date, checkins: on.length, unique: new Set(on.map((v) => v.who)).size };
+    return { date, checkins: on.length, fresh: on.filter((v) => !visits.some((o) => o.who === v.who && o.at < v.at)).length };
   });
   const totals = { profileViews: 0, mapImpressions: 0, discoveries: people.size, checkins: visits.length, uniqueVisitors: people.size, repeatVisitors: [...people].filter((p) => visits.filter((v) => v.who === p).length > 1).length, kinInteractions: visits.length, kinCollectors: people.size, rewardsUnlocked: 0, rewardsRedeemed: place.rewards.reduce((s, r) => s + r.redeemedCount, 0), questsCompleted: 0, eventParticipation: 0 };
   return ok({ days, totals, series });

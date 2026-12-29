@@ -379,13 +379,13 @@ export async function getBusinessAnalytics(user: SessionUser, businessId: string
   const discoveries = allTimeFirst.filter((r) => r._min.createdAt && r._min.createdAt >= since).length;
 
   const tz = (await getGameConfig()).streak.timezone;
-  const series: { date: string; checkins: number; unique: number }[] = [];
+  const firstDays = allTimeFirst.map((r) => r._min.createdAt && localDateKey(r._min.createdAt, tz));
+  const series: { date: string; checkins: number; fresh: number }[] = [];
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(now.getTime() - i * 86_400_000);
     // Philippine days, not UTC ones: a 7 AM coffee belongs to today.
     const key = localDateKey(d, tz);
-    const dayRows = checkins.filter((c) => localDateKey(c.createdAt, tz) === key);
-    series.push({ date: key, checkins: dayRows.length, unique: new Set(dayRows.map((r) => r.userId)).size });
+    series.push({ date: key, checkins: checkins.filter((c) => localDateKey(c.createdAt, tz) === key).length, fresh: firstDays.filter((first) => first === key).length });
   }
   const kinInteractions = species ? await db.analyticsEvent.count({ where: { businessId, name: { in: ["kin_level_up", "kin_evolved", "kin_collected"] }, createdAt: { gte: since } } }) : 0;
 
