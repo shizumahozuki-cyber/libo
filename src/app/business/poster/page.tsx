@@ -15,8 +15,7 @@ import { toast } from "@/components/ui/Toast";
 import { canPrint, saveFile } from "@/lib/save-file";
 import { publicUrl } from "@/lib/public-url";
 import { posterPath } from "@/lib/scan";
-import { translator, type Lang } from "@/i18n/translate";
-import { useLang, useT } from "@/i18n";
+import { useLang, useT, useTranslator, type Lang } from "@/i18n";
 
 export default function PosterPage() {
   return <NeedsBusiness>{(b) => <Loader id={b.id} />}</NeedsBusiness>;
@@ -37,6 +36,7 @@ function Inner({ b }: { b: ManageDTO }) {
   const t = useT();
   const app = useLang();
   const [lang, setLang] = useState<Lang>(app.lang);
+  const words = useTranslator(lang);
   const [ink, setInk] = useState<"full" | "save">("full");
   const [busy, setBusy] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
@@ -73,7 +73,7 @@ function Inner({ b }: { b: ManageDTO }) {
       </div>
       <Poster
         ref={svg}
-        t={translator(lang)}
+        t={words}
         saveInk={ink === "save"}
         className="mt-6 h-auto w-full rounded-2xl shadow-lift lg:order-1 lg:mt-0 print:fixed print:inset-0 print:m-0 print:h-full print:w-full print:rounded-none print:shadow-none"
         data={{

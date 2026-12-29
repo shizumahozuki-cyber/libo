@@ -10,3 +10,4 @@ export * from "./anticheat";
 export * from "./quests";
 export * from "./eligibility";
 export * from "./badges";
+export * from "./care";

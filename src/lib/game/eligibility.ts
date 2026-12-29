@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { visitsToKinLevel } from "./kin";
 
 /** Reward requirements. `all` composes several. Evaluated server-side only. */
 export type RewardRequirement =
@@ -65,23 +66,23 @@ export function meetsRequirement(req: RewardRequirement, ctx: EligibilityContext
 export function requirementProgress(req: RewardRequirement, ctx: EligibilityContext): { label: string; current: number; target: number }[] {
   switch (req.type) {
     case "none": return [];
-    case "kin_level": return [{ label: `Kin level ${req.level}`, current: Math.min(ctx.kinLevel ?? 0, req.level), target: req.level }];
-    case "visits": return [{ label: `${req.count} visits`, current: Math.min(ctx.visits, req.count), target: req.count }];
-    case "user_level": return [{ label: `Explorer level ${req.level}`, current: Math.min(ctx.userLevel, req.level), target: req.level }];
-    case "quest_complete": return [{ label: "Complete the quest", current: ctx.completedQuestIds.includes(req.questId) ? 1 : 0, target: 1 }];
-    case "badge": return [{ label: "Earn the badge", current: ctx.badgeSlugs.includes(req.badgeSlug) ? 1 : 0, target: 1 }];
+    case "kin_level": return [{ label: "Kin level", current: Math.min(ctx.kinLevel ?? 0, req.level), target: req.level }];
+    case "visits": return [{ label: "Visits", current: Math.min(ctx.visits, req.count), target: req.count }];
+    case "user_level": return [{ label: "Your level", current: Math.min(ctx.userLevel, req.level), target: req.level }];
+    case "quest_complete": return [{ label: "Quest", current: ctx.completedQuestIds.includes(req.questId) ? 1 : 0, target: 1 }];
+    case "badge": return [{ label: "Badge", current: ctx.badgeSlugs.includes(req.badgeSlug) ? 1 : 0, target: 1 }];
     case "all": return req.of.flatMap((r) => requirementProgress(r, ctx));
   }
 }
 
 export function describeRequirementShort(req: RewardRequirement): string {
   switch (req.type) {
-    case "none": return "Available to all explorers";
-    case "kin_level": return `Reach Kin level ${req.level}`;
-    case "visits": return `Visit ${req.count} times`;
-    case "user_level": return `Reach explorer level ${req.level}`;
-    case "quest_complete": return "Complete a quest";
-    case "badge": return "Earn a badge";
-    case "all": return req.of.map(describeRequirementShort).join(" + ");
+    case "none": return "For everyone";
+    case "kin_level": return `When its Kin is level ${req.level}, after about ${visitsToKinLevel(req.level)} visits`;
+    case "visits": return req.count === 1 ? "On your first visit" : `After ${req.count} visits`;
+    case "user_level": return `When you're level ${req.level}`;
+    case "quest_complete": return "After a quest";
+    case "badge": return "With a badge";
+    case "all": return req.of.map(describeRequirementShort).join(", ");
   }
 }

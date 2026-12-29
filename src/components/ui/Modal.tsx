@@ -4,8 +4,10 @@ import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { Button } from "./Button";
 import { cn } from "@/lib/cn";
+import { useT } from "@/i18n";
 
 export function Modal({ open, onClose, title, children, className, hideClose }: { open: boolean; onClose: () => void; title?: string; children: React.ReactNode; className?: string; hideClose?: boolean }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -36,7 +38,7 @@ export function Modal({ open, onClose, title, children, className, hideClose }: 
             transition={{ type: "spring", stiffness: 380, damping: 30 }}
           >
             {!hideClose && (
-              <button onClick={onClose} aria-label="Close" className="absolute right-3 top-3 inline-flex size-10 items-center justify-center rounded-full text-ink-soft hover:bg-ink/5">
+              <button onClick={onClose} aria-label={t("Close")} className="absolute right-3 top-3 inline-flex size-10 items-center justify-center rounded-full text-ink-soft hover:bg-ink/5">
                 <X className="size-5" />
               </button>
             )}
@@ -50,11 +52,12 @@ export function Modal({ open, onClose, title, children, className, hideClose }: 
 }
 
 export function ConfirmDialog({ open, title, body, confirmLabel = "Confirm", onConfirm, onCancel, loading, danger }: { open: boolean; title: string; body: string; confirmLabel?: string; onConfirm: () => void; onCancel: () => void; loading?: boolean; danger?: boolean }) {
+  const t = useT();
   return (
     <Modal open={open} onClose={onCancel} title={title}>
       <p className="t-body text-ink-soft">{body}</p>
       <div className="mt-6 flex gap-3">
-        <Button variant="secondary" block onClick={onCancel}>Cancel</Button>
+        <Button variant="secondary" block onClick={onCancel}>{t("Cancel")}</Button>
         <Button variant={danger ? "danger" : "primary"} block onClick={onConfirm} loading={loading}>{confirmLabel}</Button>
       </div>
     </Modal>

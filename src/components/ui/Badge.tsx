@@ -1,6 +1,8 @@
+"use client";
 import { cn } from "@/lib/cn";
 import { rarity as rarityTokens } from "@/theme/tokens";
 import type { RarityDTO } from "@/types/dto";
+import { useT } from "@/i18n";
 
 export function Pill({ className, tone = "cream", children, icon }: { className?: string; tone?: "cream" | "orange" | "teal" | "purple" | "yellow" | "dark" | "white"; children: React.ReactNode; icon?: React.ReactNode }) {
   const tones = {
@@ -16,11 +18,12 @@ export function Pill({ className, tone = "cream", children, icon }: { className?
 }
 
 export function RarityBadge({ rarity, className }: { rarity: RarityDTO; className?: string }) {
-  const t = rarityTokens[rarity];
+  const t = useT();
+  const look = rarityTokens[rarity];
   return (
-    <span className={cn("t-badge inline-flex items-center gap-1 rounded-chip px-2.5 py-1", className)} style={{ background: t.soft, color: t.color }}>
-      <span className="size-1.5 rounded-full" style={{ background: t.color }} aria-hidden />
-      {t.label}
+    <span className={cn("t-badge inline-flex items-center gap-1 rounded-chip px-2.5 py-1", className)} style={{ background: look.soft, color: `color-mix(in srgb, ${look.color} 62%, #291d25)` }}>
+      <span className="size-1.5 rounded-full" style={{ background: look.color }} aria-hidden />
+      {t(look.label)}
     </span>
   );
 }

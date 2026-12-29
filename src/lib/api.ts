@@ -22,7 +22,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   const data = await res.json().catch(() => null);
   if (!res.ok && !(res.status === 422 && data && "ok" in data)) {
     const err = (data as { error?: { code: string; message: string; details?: Record<string, unknown> } } | null)?.error;
-    throw new ApiError(err?.code ?? "INTERNAL", err?.message ?? "Oops — LIBO hit a bump in the road.", res.status, err?.details);
+    throw new ApiError(err?.code ?? "INTERNAL", err?.message ?? "Something went wrong on our side. Please try again.", res.status, err?.details);
   }
   return data as T;
 }

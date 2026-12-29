@@ -4,12 +4,13 @@ import { ArrowLeft, ChevronRight, Plus } from "lucide-react";
 import { SETUP } from "@/features/business/BusinessShell";
 import { Card } from "@/components/ui/Card";
 import { useT } from "@/i18n";
+import { LangSwitch } from "@/i18n/LangSwitch";
 
 export default function MorePage() {
   const t = useT();
   return (
     <div className="mx-auto max-w-xl">
-      <h1 className="t-display">{t("More")}</h1>
+      <div className="flex items-center justify-between gap-3"><h1 className="t-display">{t("More")}</h1><LangSwitch /></div>
       <Card className="mt-4 divide-y divide-line px-1">
         {SETUP.map(({ href, label, about, icon: I }) => (
           <Link key={href} href={href} className="flex min-h-18 items-center gap-3.5 rounded-2xl px-3 py-3">

@@ -1,13 +1,15 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
-import type { BusinessDetailDTO, BusinessSummaryDTO, EventDTO, KinSpeciesDTO, MeDTO, RewardDTO, UserKinProgressDTO } from "@/types/dto";
+import type { BusinessDetailDTO, BusinessSummaryDTO, CareDTO, EventDTO, FriendsDTO, KinSpeciesDTO, MeDTO, PantryDTO, RewardDTO, SeasonDTO, UserKinProgressDTO } from "@/types/dto";
 
 export interface MetaDTO {
   categories: { slug: string; name: string; icon: string; color: string }[];
   cities: { slug: string; name: string; lat: number; lng: number; neighborhoods: { slug: string; name: string; lat: number; lng: number }[] }[];
   auth: { google: boolean; apple: boolean };
   demoMode: boolean;
+  /** The season that is on, if any. */
+  season: SeasonDTO | null;
 }
 
 export const useMeta = () => useQuery({ queryKey: ["meta"], queryFn: () => api<MetaDTO>("/api/meta"), staleTime: 5 * 60_000 });
@@ -29,15 +31,21 @@ export interface KinDetailDTO {
   evolutionRecord: { cycle: number; completedAt: string; visits: number }[];
   visits: { id: string; at: string; kinXp: number; business: { name: string; slug: string } }[];
   rewards: RewardDTO[];
+  care: CareDTO;
+  snacks: PantryDTO;
 }
-export const useKin = (id: string) => useQuery({ queryKey: ["kin", id], queryFn: () => api<KinDetailDTO>(`/api/kins/${id}`) });
+export const useKin = (id: string) => useQuery({ queryKey: ["kin", id], queryFn: () => api<KinDetailDTO>(`/api/kins/${id}`), enabled: Boolean(id) });
 
 export interface QuestDTO {
   id: string; slug: string; title: string; description: string; type: string; business: { id: string; name: string; slug: string } | null; endsAt: string | null;
   status: "IN_PROGRESS" | "COMPLETED" | "CLAIMED"; ratio: number; requirements: { label: string; current: number; target: number }[];
-  reward: { xp: number; label: string | null; rewardTitle: string | null; kinName: string | null };
+  reward: { xp: number; label: string | null; rewardTitle: string | null; kinName: string | null; kinArt: string | null };
+  /** Slug of the season it belongs to. */
+  season: string | null;
 }
 export const useQuests = () => useQuery({ queryKey: ["quests"], queryFn: () => api<{ quests: QuestDTO[] }>("/api/quests") });
+
+export const useFriends = () => useQuery({ queryKey: ["friends"], queryFn: () => api<FriendsDTO>("/api/friends") });
 
 export interface EntitlementDTO { id: string; status: string; cycle: number; unlockedAt: string; expiresAt: string | null; redeemedAt: string | null; reward: RewardDTO }
 export interface RewardsDTO { available: EntitlementDTO[]; history: EntitlementDTO[]; locked: { reward: RewardDTO; requirement: string; progress: { label: string; current: number; target: number }[] }[] }

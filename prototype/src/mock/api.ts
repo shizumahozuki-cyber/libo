@@ -17,7 +17,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   const res = await handle(method, url.pathname, url.searchParams, init?.body, init?.form);
   if (res.status >= 400 && !(res.status === 422 && res.body && typeof res.body === "object" && "ok" in res.body)) {
     const e = (res.body as { error?: { code: string; message: string } }).error;
-    throw new ApiError(e?.code ?? "INTERNAL", e?.message ?? "Oops — LIBO hit a bump in the road.", res.status);
+    throw new ApiError(e?.code ?? "INTERNAL", e?.message ?? "Something went wrong on our side. Please try again.", res.status);
   }
   return res.body as T;
 }

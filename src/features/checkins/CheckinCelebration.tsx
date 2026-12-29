@@ -10,6 +10,9 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { RarityBadge } from "@/components/ui/Badge";
 import type { CheckinSuccess } from "@/types/checkin";
 import type { RarityDTO } from "@/types/dto";
+import { SnackArt } from "@/features/kins/care/SnackArt";
+import { SNACK_NAME } from "@/features/kins/care/words";
+import { Rich, useSay, useT } from "@/i18n";
 
 type Step = "checkin" | "kin" | "evolve" | "unlocks";
 
@@ -57,6 +60,8 @@ function Confetti() {
 }
 
 function CheckinStep({ r }: { r: CheckinSuccess }) {
+  const t = useT();
+  const say = useSay();
   const leveled = r.user.levelAfter > r.user.levelBefore;
   return (
     <div className="flex flex-col items-center text-center">
@@ -64,41 +69,46 @@ function CheckinStep({ r }: { r: CheckinSuccess }) {
         <Check className="size-12" strokeWidth={3.2} aria-hidden />
         <span className="absolute inset-0 animate-pulse-ring rounded-[30px] border-4 border-teal" aria-hidden />
       </motion.div>
-      <h2 className="t-display mt-5 text-white">Checked in!</h2>
-      <p className="mt-1 font-medium text-cream/80">{r.business.name}{r.method !== "GPS" ? " · verified with code" : ""}</p>
+      <h2 className="t-display mt-5 text-white">{t("Checked in!")}</h2>
+      <p className="mt-1 font-medium text-cream/80">{r.business.name}</p>
 
       {r.xpEligible ? (
         <>
-          <div className="mt-6 font-display text-6xl font-bold text-yellow drop-shadow-[0_4px_0_rgba(0,0,0,0.25)]" aria-label={`${r.xpTotalGained} XP earned`}>
+          <div className="mt-6 font-display text-6xl font-bold text-yellow drop-shadow-[0_4px_0_rgba(0,0,0,0.25)]" aria-label={t("{n} XP earned", { n: r.xpTotalGained })}>
             <CountUp to={r.xpTotalGained} /> <span className="text-3xl">XP</span>
           </div>
           <ul className="mt-4 w-full space-y-2">
             {r.awards.map((a, i) => (
               <motion.li key={`${a.reason}-${i}`} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.5 + i * 0.12 }} className="flex items-center justify-between rounded-2xl bg-white/10 px-4 py-2.5 text-left text-sm text-cream">
-                <span className="truncate pr-3">{a.reason}</span>
+                <span className="truncate pr-3">{say(a.reason)}</span>
                 <span className="font-display font-semibold text-yellow">+{a.amount}</span>
               </motion.li>
             ))}
+            {r.snack && (
+              <motion.li initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.5 + r.awards.length * 0.12 }} className="flex items-center justify-between rounded-2xl bg-white/10 px-4 py-1.5 text-left text-sm text-cream">
+                <span>{t("A snack for your Kins: {snack}", { snack: t(SNACK_NAME[r.snack]).toLowerCase() })}</span><SnackArt snack={r.snack} size={36} />
+              </motion.li>
+            )}
           </ul>
         </>
       ) : (
-        <p className="mt-6 max-w-xs rounded-2xl bg-white/10 px-4 py-3 text-sm text-cream">You've already earned today's XP here. Visit again tomorrow to keep growing your Kin!</p>
+        <p className="mt-6 max-w-xs rounded-2xl bg-white/10 px-4 py-3 text-sm text-cream">{t("You already earned today's XP here. Come back tomorrow and your Kin grows again.")}</p>
       )}
 
       <div className="mt-6 w-full rounded-2xl bg-white/10 p-4 text-left">
         <div className="mb-2 flex items-center justify-between text-sm text-cream">
-          <span className="font-display font-semibold">{leveled ? `Level up! Lv ${r.user.levelAfter}` : `Explorer Lv ${r.user.levelAfter}`}</span>
+          <span className="font-display font-semibold">{leveled ? t("You're level {n} now!", { n: r.user.levelAfter }) : t("Your level: {n}", { n: r.user.levelAfter })}</span>
           {r.streak.advanced && (
             <span className="inline-flex items-center gap-1 font-semibold text-yellow">
-              <Flame className="size-4" aria-hidden /> {r.streak.current}-day streak
+              <Flame className="size-4" aria-hidden /> {t(r.streak.current === 1 ? "{n} day in a row" : "{n} days in a row", { n: r.streak.current })}
             </span>
           )}
         </div>
-        <ProgressBar value={r.user.ratio} animateFrom={leveled ? 0 : r.user.ratioBefore} tone="yellow" label="Explorer level" />
+        <ProgressBar value={r.user.ratio} animateFrom={leveled ? 0 : r.user.ratioBefore} tone="yellow" label={t("Explorer level progress")} />
       </div>
       {leveled && (
         <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 1.2, type: "spring", stiffness: 300, damping: 14 }} className="t-badge mt-4 rounded-chip bg-yellow px-4 py-2 text-dark">
-          ★ You reached explorer level {r.user.levelAfter}
+          {t("You're level {n} now!", { n: r.user.levelAfter })}
         </motion.div>
       )}
     </div>
@@ -106,24 +116,25 @@ function CheckinStep({ r }: { r: CheckinSuccess }) {
 }
 
 function KinStep({ r }: { r: CheckinSuccess }) {
+  const t = useT();
   const k = r.kin!;
   const art = k.evolved ? k.previousArtworkKey : k.artworkKey;
   return (
     <div className="flex flex-col items-center text-center">
       {k.collected ? (
         <>
-          <p className="t-badge text-yellow">New Kin found!</p>
+          <p className="t-badge text-yellow">{t("New Kin found!")}</p>
           <motion.div initial={{ scale: 0, rotate: -180 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 160, damping: 14 }} className="relative mt-2">
             <div className="absolute inset-6 rounded-full bg-yellow/30 blur-2xl" aria-hidden />
             <KinArt artworkKey={k.artworkKey} size={220} title={k.speciesName} />
           </motion.div>
           <h2 className="t-display mt-1 text-white">{k.speciesName}</h2>
           <div className="mt-2"><RarityBadge rarity={k.rarity as RarityDTO} /></div>
-          <p className="mt-3 max-w-xs text-sm text-cream/80">Added to your collection. Visit {r.business.name} again to help {k.speciesName} grow and evolve.</p>
+          <p className="mt-3 max-w-xs text-sm text-cream/80">{t("It comes along with you now. Visit {place} again and {kin} grows.", { place: r.business.name, kin: k.speciesName })}</p>
         </>
       ) : (
         <>
-          <p className="t-badge text-yellow">{k.reachedMax ? "Max level!" : k.levelAfter > k.levelBefore ? "Kin level up!" : "Kin bond growing"}</p>
+          <p className="t-badge text-yellow">{k.reachedMax ? t("Fully grown!") : k.levelAfter > k.levelBefore ? t("It grew a level!") : t("A little closer")}</p>
           <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="relative mt-2">
             <KinArt artworkKey={art} size={210} title={k.speciesName} float />
           </motion.div>
@@ -132,17 +143,17 @@ function KinStep({ r }: { r: CheckinSuccess }) {
       )}
       <div className="mt-5 w-full rounded-2xl bg-white/10 p-4 text-left">
         <div className="mb-2 flex items-center justify-between text-sm text-cream">
-          <span className="font-display font-semibold">Kin Lv {k.levelAfter}{k.levelAfter >= k.maxLevel ? " · MAX" : ` / ${k.maxLevel}`}</span>
-          {k.xpGained > 0 && <span className="font-semibold text-teal">+{k.xpGained} bond XP</span>}
+          <span className="font-display font-semibold">{t("Level {n} of {max}", { n: k.levelAfter, max: k.maxLevel })}</span>
         </div>
-        <ProgressBar value={k.ratio} animateFrom={k.levelAfter > k.levelBefore ? 0 : k.ratioBefore} tone="teal" label="Kin level" />
+        <ProgressBar value={k.ratio} animateFrom={k.levelAfter > k.levelBefore ? 0 : k.ratioBefore} tone="teal" label={t("Kin level")} />
       </div>
-      {k.reachedMax && <p className="mt-4 max-w-xs text-sm font-semibold text-yellow">{k.speciesName} reached max level — check your rewards!</p>}
+      {k.reachedMax && <p className="mt-4 max-w-xs text-sm font-semibold text-yellow">{t("{kin} is fully grown. Your reward is ready!", { kin: k.speciesName })}</p>}
     </div>
   );
 }
 
 function EvolveStep({ r }: { r: CheckinSuccess }) {
+  const t = useT();
   const k = r.kin!;
   const reduce = useReducedMotion();
   const [phase, setPhase] = useState<"charge" | "flash" | "reveal">(reduce ? "reveal" : "charge");
@@ -157,7 +168,7 @@ function EvolveStep({ r }: { r: CheckinSuccess }) {
   }, [reduce]);
   return (
     <div className="flex flex-col items-center text-center">
-      <p className="t-badge text-yellow">{phase === "reveal" ? "Evolution complete" : "Something is happening…"}</p>
+      <p className="t-badge text-yellow">{phase === "reveal" ? t("Look at that!") : t("Something is happening…")}</p>
       <div className="relative mt-3 flex size-[240px] items-center justify-center">
         <div className="absolute inset-4 rounded-full bg-yellow/30 blur-3xl" aria-hidden />
         <AnimatePresence mode="wait">
@@ -175,9 +186,9 @@ function EvolveStep({ r }: { r: CheckinSuccess }) {
       </div>
       {phase === "reveal" && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <h2 className="t-display text-white">Your Kin evolved!</h2>
+          <h2 className="t-display text-white">{t("Your Kin evolved!")}</h2>
           <p className="mt-2 text-cream/85">
-            {k.speciesName} became <span className="font-semibold text-yellow">{k.stageName}</span>
+            <Rich text={t("{kin} became {form}")} parts={{ kin: k.speciesName, form: <span className="font-semibold text-yellow">{k.stageName}</span> }} />
           </p>
           <Confetti />
         </motion.div>
@@ -187,17 +198,19 @@ function EvolveStep({ r }: { r: CheckinSuccess }) {
 }
 
 function UnlocksStep({ r }: { r: CheckinSuccess }) {
+  const t = useT();
+  const say = useSay();
   const items = [
-    ...r.rewardsUnlocked.map((x) => ({ key: x.userRewardId, icon: <Gift className="size-5" />, tone: "bg-coral", title: x.title, sub: x.businessName ? `Reward unlocked · ${x.businessName}` : "Reward unlocked", href: "/rewards" })),
-    ...r.badgesEarned.map((b) => ({ key: b.slug, icon: <Award className="size-5" />, tone: "bg-purple", title: b.name, sub: b.xpReward ? `Badge earned · +${b.xpReward} XP` : "Badge earned", href: "/profile" })),
-    ...r.questsCompleted.map((q) => ({ key: q.questId, icon: <ScrollText className="size-5" />, tone: "bg-teal", title: q.title, sub: "Quest complete — claim it!", href: "/quests" })),
+    ...r.rewardsUnlocked.map((x) => ({ key: x.userRewardId, icon: <Gift className="size-5" />, tone: "bg-coral", title: x.title, sub: x.businessName ? t("A reward from {place}", { place: x.businessName }) : t("A reward for you"), href: "/rewards" })),
+    ...r.badgesEarned.map((b) => ({ key: b.slug, icon: <Award className="size-5" />, tone: "bg-purple", title: say(b.name), sub: b.xpReward ? t("A new badge, +{n} XP", { n: b.xpReward }) : t("A new badge"), href: "/profile" })),
+    ...r.questsCompleted.map((q) => ({ key: q.questId, icon: <ScrollText className="size-5" />, tone: "bg-teal", title: say(q.title), sub: t("Quest finished. Your prize is waiting."), href: "/quests" })),
   ];
   return (
     <div className="flex flex-col items-center text-center">
       <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 14 }} className="flex size-20 items-center justify-center rounded-[26px] bg-yellow text-dark shadow-[0_4px_0_#c99a2e]">
         <Sparkles className="size-10" aria-hidden />
       </motion.div>
-      <h2 className="t-display mt-4 text-white">Unlocked!</h2>
+      <h2 className="t-display mt-4 text-white">{t("All yours!")}</h2>
       <ul className="mt-5 w-full space-y-2.5">
         {items.map((it, i) => (
           <motion.li key={it.key} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 + i * 0.12 }}>
@@ -217,6 +230,7 @@ function UnlocksStep({ r }: { r: CheckinSuccess }) {
 }
 
 export function CheckinCelebration() {
+  const t = useT();
   const { result, close } = useCelebration();
   const [i, setI] = useState(0);
   useEffect(() => setI(0), [result]);
@@ -229,7 +243,7 @@ export function CheckinCelebration() {
       <motion.div
         role="dialog"
         aria-modal
-        aria-label="Check-in results"
+        aria-label={t("Check-in results")}
         className="fixed inset-0 z-[70] flex flex-col overflow-y-auto bg-[radial-gradient(circle_at_50%_20%,#4a3242_0%,#291D25_65%)] px-6 pb-8 pt-safe"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -254,11 +268,11 @@ export function CheckinCelebration() {
         </div>
         <div className="mx-auto w-full max-w-sm space-y-2">
           <Button size="lg" block onClick={() => (last ? close() : setI(i + 1))} autoFocus>
-            {last ? "Keep exploring" : "Continue"}
+            {last ? t("Keep exploring") : t("Next")}
           </Button>
           {last && result.kin && (
             <Link href={`/kins/${result.kin.userKinId}`} onClick={close} className="block py-2 text-center text-sm font-semibold text-cream/80 underline-offset-4 hover:underline">
-              View {result.kin.speciesName}
+              {t("Look after {kin}", { kin: result.kin.speciesName })}
             </Link>
           )}
         </div>

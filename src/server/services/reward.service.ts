@@ -62,7 +62,7 @@ export async function grantRewardInTx(tx: Tx, userId: string, rewardId: string, 
   const ur = await tx.userReward.create({ data: { userId, rewardId, cycle, unlockedAt: now, expiresAt } });
   await tx.rewardLedgerEntry.create({ data: { userId, rewardId, userRewardId: ur.id, action: "UNLOCKED", metadata: { source, cycle } } });
   await notify(
-    [{ userId, type: "REWARD_UNLOCKED", title: "Reward unlocked!", body: `${reward.title}${reward.business ? ` at ${reward.business.name}` : ""}`, href: "/rewards" }],
+    [{ userId, type: "REWARD_UNLOCKED", title: "Reward unlocked!", body: reward.business ? `${reward.title} is waiting for you at ${reward.business.name}.` : `${reward.title} is waiting for you.`, href: "/rewards" }],
     tx,
   );
   return { userRewardId: ur.id, rewardId, title: reward.title, businessName: reward.business?.name ?? null };
@@ -168,7 +168,7 @@ export async function startRedemption(userId: string, userRewardId: string, now 
     await expireStaleRewards(userId, now);
     throw new AppError("EXPIRED", "This reward has expired.", 409);
   }
-  if (!isRewardAvailable(ur.reward, now)) throw new AppError("UNAVAILABLE", "This reward is no longer available — the shop may have run out.", 409);
+  if (!isRewardAvailable(ur.reward, now)) throw new AppError("UNAVAILABLE", "This reward is gone. The shop may have run out.", 409);
 
   const token = randomToken(32);
   const result = await db.$transaction(async (tx) => {
@@ -221,12 +221,12 @@ export async function verifyRedemption(staff: SessionUser, businessId: string, i
     orderBy: { createdAt: "desc" },
     include: { reward: true, user: { select: { profile: { select: { displayName: true, username: true } } } } },
   });
-  if (!red || red.businessId !== businessId) throw new AppError("CODE_NOT_FOUND", "We couldn't find that code. Ask the explorer to refresh their reward screen.", 404);
+  if (!red || red.businessId !== businessId) throw new AppError("CODE_NOT_FOUND", "We can't find that code. Ask your customer to open the reward again.", 404);
   if (red.status === "REDEEMED") throw new AppError("ALREADY_REDEEMED", "This reward was already redeemed.", 409);
-  if (red.status !== "PENDING") throw new AppError("CODE_INVALID", "This code is no longer valid. Ask the explorer to generate a new one.", 409);
+  if (red.status !== "PENDING") throw new AppError("CODE_INVALID", "This code is no longer valid. Ask your customer to open the reward again.", 409);
   if (red.expiresAt < now) {
     await db.rewardRedemption.updateMany({ where: { id: red.id, status: "PENDING" }, data: { status: "EXPIRED" } });
-    throw new AppError("CODE_EXPIRED", "This code has expired. Ask the explorer to generate a new one.", 409);
+    throw new AppError("CODE_EXPIRED", "This code is too old. Ask your customer to open the reward again.", 409);
   }
 
   const outcome = await db.$transaction(async (tx) => {
@@ -236,13 +236,13 @@ export async function verifyRedemption(staff: SessionUser, businessId: string, i
     });
     if (flipped.count !== 1) throw new AppError("ALREADY_REDEEMED", "This reward was already redeemed.", 409);
     const ur = await tx.userReward.updateMany({ where: { id: red.userRewardId, status: "UNLOCKED" }, data: { status: "REDEEMED", redeemedAt: now } });
-    if (ur.count !== 1) throw new AppError("NOT_REDEEMABLE", "This reward is no longer redeemable.", 409);
+    if (ur.count !== 1) throw new AppError("NOT_REDEEMABLE", "This reward can't be used any more.", 409);
     const inv = await tx.reward.updateMany({
       // Unlimited rewards have no count to compare with; limited ones stop exactly at the limit, even with two phones scanning.
       where: { id: red.rewardId, ...(red.reward.inventory === null ? { inventory: null } : { redeemedCount: { lt: red.reward.inventory } }) },
       data: { redeemedCount: { increment: 1 } },
     });
-    if (inv.count !== 1) throw new AppError("OUT_OF_STOCK", "This reward is out of stock.", 409);
+    if (inv.count !== 1) throw new AppError("OUT_OF_STOCK", "This reward has run out.", 409);
     await tx.rewardLedgerEntry.create({ data: { userId: red.userId, rewardId: red.rewardId, userRewardId: red.userRewardId, redemptionId: red.id, action: "REDEEMED", actorId: staff.id } });
 
     let kinReset: { name: string; cycle: number } | null = null;
@@ -260,7 +260,7 @@ export async function verifyRedemption(staff: SessionUser, businessId: string, i
         {
           userId: red.userId,
           type: "REWARD_REDEEMED",
-          title: "Reward redeemed — enjoy!",
+          title: "Enjoy your reward!",
           body: kinReset ? `${red.reward.title}. ${kinReset.name} is starting journey #${kinReset.cycle + 1}.` : red.reward.title,
           href: "/rewards",
         },

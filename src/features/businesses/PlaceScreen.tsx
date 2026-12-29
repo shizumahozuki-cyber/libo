@@ -3,14 +3,16 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, AtSign, CalendarDays, Clock, Flag, Gift, Globe, Heart, Lock, MapPin, Phone, ScrollText, Share2, Star, Timer } from "lucide-react";
+import { ArrowLeft, AtSign, ChevronDown, Clock, Flag, Gift, Globe, Heart, MapPin, Phone, ScrollText, Share2, Star, ThumbsUp, Timer } from "lucide-react";
 import { useBusiness } from "@/hooks/queries";
 import { useGeolocation } from "@/features/location/useGeolocation";
 import { CheckinSheet } from "@/features/checkins/CheckinSheet";
 import { KinArt } from "@/features/kins/art/KinArt";
+import { EvolutionRow } from "@/features/kins/KinForms";
+import { growthLine } from "@/features/kins/growth";
+import { ReportDialog } from "@/features/moderation/ReportDialog";
 import { Button, IconButton } from "@/components/ui/Button";
-import { Card, SectionHeader } from "@/components/ui/Card";
-import { Pill, RarityBadge } from "@/components/ui/Badge";
+import { Card } from "@/components/ui/Card";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { ErrorState } from "@/components/ui/States";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -20,11 +22,14 @@ import { toast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { formatDistance } from "@/lib/game/geo";
 import { DAY_NAMES, formatMinutes } from "@/lib/game/hours";
-import { formatEventDate, formatPeso, priceLevel, timeAgo, timeUntil } from "@/lib/format";
-import { rarity as rarityTokens } from "@/theme/tokens";
+import { localDayOfWeek, localMinuteOfDay } from "@/lib/game/time";
+import { formatPeso, priceLevel, timeAgo, timeUntil } from "@/lib/format";
+import { useLang, useSay, useT } from "@/i18n";
 import type { BusinessDetailDTO, MediaDTO } from "@/types/dto";
-import { ReportDialog } from "@/features/moderation/ReportDialog";
 import { cn } from "@/lib/cn";
+import { EventRow } from "./EventRow";
+
+const TZ = "Asia/Manila";
 
 export function PlaceScreen({ slug }: { slug: string }) {
   const { origin } = useGeolocation();
@@ -35,7 +40,18 @@ export function PlaceScreen({ slug }: { slug: string }) {
   return <Place b={q.data} onBack={() => (window.history.length > 1 ? router.back() : router.push("/map"))} />;
 }
 
+/** When it closes today, or null. A place open past midnight still belongs to the evening before. */
+function closesAt(b: BusinessDetailDTO, now = new Date()): string | null {
+  const day = localDayOfWeek(now, TZ);
+  const min = localMinuteOfDay(now, TZ);
+  const row = b.hours.find((h) => (h.dayOfWeek === day && min >= h.openMin && min < h.closeMin) || (h.dayOfWeek === (day + 6) % 7 && min + 1440 < h.closeMin));
+  return row ? formatMinutes(row.closeMin) : null;
+}
+
 function Place({ b, onBack }: { b: BusinessDetailDTO; onBack: () => void }) {
+  const t = useT();
+  const say = useSay();
+  const { lang } = useLang();
   // Arriving from a scan at the counter: open the check-in straight away.
   const from = useSearchParams();
   const [checkinOpen, setCheckinOpen] = useState(from.get("checkin") === "1");
@@ -45,327 +61,163 @@ function Place({ b, onBack }: { b: BusinessDetailDTO; onBack: () => void }) {
   const save = useMutation({
     mutationFn: () => api<{ saved: boolean }>(`/api/businesses/${b.id}/save`, { method: "POST" }),
     onSuccess: (r) => {
-      toast.success(r.saved ? "Saved to your places" : "Removed from saved");
+      toast.success(r.saved ? t("Saved to your places") : t("Removed from your places"));
       void qc.invalidateQueries({ queryKey: ["business", b.slug] });
     },
+    onError: (e) => toast.error(say(e.message)),
   });
   const share = async () => {
     const url = `${location.origin}/place/${b.slug}`;
     if (navigator.share) await navigator.share({ title: b.name, text: b.tagline ?? undefined, url }).catch(() => {});
     else {
       await navigator.clipboard?.writeText(url);
-      toast.success("Link copied");
+      toast.success(t("Link copied"));
     }
   };
   const gallery = b.media.filter((m) => m.kind !== "COVER");
   const cover = b.media.find((m) => m.kind === "COVER");
   const cooldown = b.me?.cooldownEndsAt;
-  const today = new Date().toLocaleDateString("en-US", { weekday: "long", timeZone: "Asia/Manila" });
+  const kin = b.kinSpecies;
+  const mine = b.me?.kin ?? null;
+  const form = kin ? (kin.evolutions.find((e) => e.stage === (mine?.stage ?? 1)) ?? kin.evolutions[0]!) : null;
+  const closes = b.isOpenNow ? closesAt(b) : null;
+  const good = [...b.cuisine, ...b.tags];
 
   return (
     <article className="mx-auto max-w-2xl">
-      {/* Hero */}
-      <div className="relative h-72 overflow-hidden bg-cream-deep sm:mt-4 sm:rounded-sheet">
-        {cover && <img src={cover.url} alt={cover.alt} className="size-full object-cover" />}
-        <div className="absolute inset-0 bg-gradient-to-t from-dark/60 via-transparent to-dark/20" />
+      <div className="relative h-72 overflow-hidden sm:mt-4 sm:rounded-t-sheet" style={{ background: `color-mix(in srgb, ${b.category.color} 30%, #fff7e8)` }}>
+        {cover ? <img src={cover.url} alt={cover.alt} className="size-full object-cover" /> : <CategoryIcon name={b.category.icon} className="absolute inset-0 m-auto size-24 -translate-y-4 opacity-40" style={{ color: b.category.color }} />}
         <div className="absolute inset-x-0 top-0 flex justify-between p-4 pt-safe">
-          <IconButton label="Back" onClick={onBack}><ArrowLeft className="size-5" /></IconButton>
+          <IconButton label={t("Back")} onClick={onBack}><ArrowLeft className="size-5" /></IconButton>
           <div className="flex gap-2">
-            <IconButton label="Share" onClick={share}><Share2 className="size-5" /></IconButton>
-            <IconButton label={b.me?.saved ? "Remove from saved" : "Save place"} onClick={() => save.mutate()} aria-pressed={b.me?.saved}>
-              <Heart className={cn("size-5", b.me?.saved && "fill-coral text-coral")} />
-            </IconButton>
+            <IconButton label={t("Share")} onClick={share}><Share2 className="size-5" /></IconButton>
+            <IconButton label={b.me?.saved ? t("Remove from your places") : t("Save this place")} onClick={() => save.mutate()} aria-pressed={b.me?.saved}><Heart className={cn("size-5", b.me?.saved && "fill-coral text-coral")} /></IconButton>
           </div>
-        </div>
-        <div className="absolute bottom-4 left-4 flex gap-1.5">
-          {b.isOpenNow ? <Pill tone="teal">Open now</Pill> : <Pill tone="dark">Closed</Pill>}
-          {b.isNew && <Pill tone="yellow">New on LIBO</Pill>}
-          {b.isHiddenGem && <Pill tone="purple">Hidden gem</Pill>}
         </div>
       </div>
 
-      <div className="relative -mt-6 rounded-t-sheet bg-cream px-4 pt-5 sm:mt-0 sm:bg-transparent">
-        {/* Title */}
-        <div className="flex items-start gap-3">
-          {b.logoUrl && <img src={b.logoUrl} alt="" className="size-14 shrink-0 rounded-2xl shadow-card ring-4 ring-white" />}
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold" style={{ color: b.category.color }}>
-              <CategoryIcon name={b.category.icon} className="size-4" /> {b.category.name}
-              <span className="text-ink-faint">· {b.neighborhood ?? b.city} · {priceLevel(b.priceLevel)}</span>
-            </div>
-            <h1 className="t-display mt-1 text-[2rem]">{b.name}</h1>
-            {b.tagline && <p className="t-body text-ink-soft">{b.tagline}</p>}
-            <div className="mt-2 flex flex-wrap items-center gap-3 text-sm font-semibold">
-              {b.rating !== null && (
-                <span className="inline-flex items-center gap-1"><Star className="size-4 fill-yellow text-yellow" aria-hidden />{b.rating.toFixed(1)} <span className="font-medium text-ink-soft">({b.reviewCount})</span></span>
-              )}
-              {b.distanceM !== null && <span className="inline-flex items-center gap-1 text-ink-soft"><MapPin className="size-4" aria-hidden />{formatDistance(b.distanceM)}</span>}
-              {b.me && b.me.visits > 0 && <span className="text-teal-ink">Visited {b.me.visits}×</span>}
-            </div>
-          </div>
+      <div className="relative -mt-7 rounded-t-sheet bg-cream px-4 pt-6">
+        {/* The one who lives here, standing at the door. */}
+        {kin && form && <KinArt artworkKey={form.artworkKey} size={148} float title={kin.name} className="absolute -top-28 right-3 drop-shadow-[0_3px_0_rgb(255_247_232/.95)]" />}
+        <div className="px-1">
+          <p className="flex items-center gap-1.5 pr-32 font-semibold" style={{ color: `color-mix(in srgb, ${b.category.color} 72%, #291d25)` }}><CategoryIcon name={b.category.icon} className="size-4.5 shrink-0" /> <span className="truncate">{say(b.category.name)}, {b.neighborhood ?? b.city}</span></p>
+          <h1 className="t-display mt-1">{b.name}</h1>
+          {b.tagline && <p className="mt-1 text-lg leading-snug text-ink-soft">{b.tagline}</p>}
+          <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 font-semibold">
+            <span className={b.isOpenNow ? "text-teal-ink" : "text-ink-soft"}>{closes ? t("Open until {time}", { time: closes }) : b.isOpenNow ? t("Open now") : t("Closed now")}</span>
+            {b.distanceM !== null && <span className="inline-flex items-center gap-1"><MapPin className="size-4 text-orange-ink" aria-hidden />{formatDistance(b.distanceM)}</span>}
+            {b.rating !== null && <span className="inline-flex items-center gap-1"><Star className="size-4 fill-yellow text-yellow" aria-hidden />{b.rating.toFixed(1)} <span className="font-normal text-ink-soft">({b.reviewCount})</span></span>}
+            <span aria-label={t("Price level {n} of 4", { n: b.priceLevel })}>{priceLevel(b.priceLevel)}</span>
+          </p>
         </div>
 
-        {/* Check-in CTA */}
-        <Card className="mt-5 p-4">
-          {cooldown ? (
-            <div className="flex items-center gap-3">
-              <span className="flex size-12 items-center justify-center rounded-2xl bg-teal-soft text-teal-ink"><Timer className="size-6" aria-hidden /></span>
-              <div className="flex-1">
-                <p className="font-semibold">Checked in {b.me?.lastCheckInAt ? timeAgo(b.me.lastCheckInAt) : ""}</p>
-                <p className="t-caption">Come back in {timeUntil(cooldown)} to check in again.</p>
-              </div>
-            </div>
-          ) : (
-            <>
-              <Button size="lg" block onClick={() => setCheckinOpen(true)} icon={<MapPin className="size-5" aria-hidden />}>Check in</Button>
-              <p className="t-caption mt-2 text-center">Visit in person to earn XP{b.kinSpecies ? ` and grow ${b.kinSpecies.name}` : ""}.</p>
-            </>
-          )}
-        </Card>
-
-        {b.kinSpecies && <KinPanel b={b} />}
+        {kin && form && (
+          <Card className="mt-5 p-5">
+            <h2 className="t-heading">{mine ? t("You're raising {kin}", { kin: kin.name }) : t("{kin} lives here", { kin: kin.name })}</h2>
+            <p className="mt-0.5 font-semibold text-ink-soft">{mine ? growthLine(t, kin, mine, b.rewards.some((r) => r.resetsKin)) : t("Check in and it comes along with you. Every visit helps it grow.")}</p>
+            {mine && (
+              <div className="mt-3 flex items-center gap-3"><ProgressBar className="flex-1" value={mine.status === "MAXED" ? 1 : mine.ratio} tone={mine.status === "MAXED" ? "yellow" : "teal"} height={12} label={t("{name} level progress", { name: kin.name })} /><span className="shrink-0 text-sm font-semibold">{t("Level {n} of {max}", { n: mine.level, max: kin.maxLevel })}{mine.cycle > 0 && `, ${t("journey {n}", { n: mine.cycle + 1 })}`}</span></div>
+            )}
+            <div className="mt-4"><EvolutionRow evolutions={kin.evolutions} stage={mine?.stage ?? 1} /></div>
+            {mine && <Link href={`/kins/${mine.id}`} className="mt-3 block"><Button variant="secondary" block>{t("Look after {kin}", { kin: kin.name })}</Button></Link>}
+          </Card>
+        )}
 
         {b.rewards.length > 0 && (
-          <section className="mt-7">
-            <SectionHeader title="Rewards" subtitle="Unlock these by exploring" />
-            <div className="space-y-2.5">
-              {b.rewards.map((r) => (
-                <Card key={r.id} className="flex items-center gap-3 p-3.5">
-                  <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-orange-soft text-coral"><Gift className="size-6" aria-hidden /></span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{r.title}</p>
-                    <p className="t-caption">{r.requirement}{r.remaining !== null ? ` · ${r.remaining} left` : ""}</p>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          </section>
+          <Section title={t("What you can earn")}>
+            <ul className="space-y-2.5">{b.rewards.map((r) => <li key={r.id} className="flex items-center gap-3 rounded-card bg-yellow p-3.5"><span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white/70"><Gift className="size-6" aria-hidden /></span><span className="min-w-0 flex-1"><span className="block font-display text-lg font-semibold leading-tight">{r.title}</span><span className="block text-[15px]">{say(r.requirement)}{r.remaining !== null && r.remaining <= 20 && `, ${t("{n} left", { n: r.remaining })}`}</span></span></li>)}</ul>
+          </Section>
         )}
+
+        {b.events.length > 0 && <Section title={t("Coming up")}><div className="space-y-2.5">{b.events.map((e) => <EventRow key={e.id} e={e} />)}</div></Section>}
 
         {b.quests.length > 0 && (
-          <section className="mt-7">
-            <SectionHeader title="Quests here" action={<Link href="/quests" className="text-sm font-semibold text-orange-ink">All quests</Link>} />
-            <div className="space-y-2.5">
-              {b.quests.map((q) => (
-                <Card key={q.id} className="flex items-center gap-3 p-3.5">
-                  <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-purple-soft text-purple"><ScrollText className="size-6" aria-hidden /></span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{q.title}</p>
-                    <p className="t-caption">{q.description}</p>
-                  </div>
-                  <span className="font-display text-sm font-bold text-[#8a5d00]">+{q.xp} XP</span>
-                </Card>
-              ))}
-            </div>
-          </section>
+          <Section title={t("Quests here")}>
+            <Link href="/quests" className="block space-y-2.5">{b.quests.map((q) => <Card key={q.id} className="flex items-center gap-3 p-3.5"><span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-purple-soft text-purple-ink"><ScrollText className="size-6" aria-hidden /></span><span className="min-w-0 flex-1"><span className="block font-semibold leading-snug">{say(q.title)}</span><span className="t-caption block">{say(q.description)}</span></span><span className="shrink-0 rounded-chip bg-yellow-soft px-2.5 py-1 font-display font-semibold text-[#7a5200]">{t("+{n} XP", { n: q.xp })}</span></Card>)}</Link>
+          </Section>
         )}
 
-        {b.events.length > 0 && (
-          <section className="mt-7">
-            <SectionHeader title="Upcoming events" />
-            <div className="space-y-2.5">
-              {b.events.map((e) => (
-                <EventRow key={e.id} e={e} />
-              ))}
-            </div>
-          </section>
-        )}
-
-        <section className="mt-7">
-          <SectionHeader title="About" />
-          <p className="t-body text-ink-soft">{b.description}</p>
-          {b.tags.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {[...b.cuisine, ...b.tags].map((t) => <span key={t} className="rounded-chip bg-white px-3 py-1 text-xs font-semibold text-ink-soft shadow-soft">{t}</span>)}
-            </div>
-          )}
-        </section>
+        <Section title={t("About")}>
+          <p className="leading-relaxed">{say(b.description)}</p>
+          {good.length > 0 && <ul className="mt-3 flex flex-wrap gap-1.5">{good.map((x) => <li key={x} className="rounded-chip bg-white px-3 py-1.5 text-sm font-semibold shadow-soft">{say(x)}</li>)}</ul>}
+        </Section>
 
         {gallery.length > 0 && (
-          <section className="mt-7">
-            <SectionHeader title="Photos" subtitle="Interior, storefront and favourites" />
-            <div className="scrollbar-none -mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-2">
-              {gallery.map((m) => (
-                <button key={m.id} onClick={() => setLightbox(m)} className="h-40 w-60 shrink-0 snap-start overflow-hidden rounded-2xl bg-cream-deep shadow-card" aria-label={`View photo: ${m.alt}`}>
-                  <img src={m.thumbnailUrl ?? m.url} alt={m.alt} loading="lazy" className="size-full object-cover" />
-                </button>
-              ))}
-            </div>
-          </section>
+          <Section title={t("Photos")}>
+            <div className="scrollbar-none -mx-4 flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-2">{gallery.map((m) => <button key={m.id} onClick={() => setLightbox(m)} className="h-40 w-60 shrink-0 snap-start overflow-hidden rounded-2xl bg-cream-deep shadow-card" aria-label={t("Open photo: {what}", { what: m.alt })}><img src={m.thumbnailUrl ?? m.url} alt="" loading="lazy" className="size-full object-cover" /></button>)}</div>
+          </Section>
         )}
 
         {b.menu.length > 0 && (
-          <section className="mt-7">
-            <SectionHeader title="Menu" />
-            <Card className="divide-y divide-line px-4">
-              {b.menu.map((m) => (
-                <div key={m.id} className="flex items-start justify-between gap-4 py-3">
-                  <div>
-                    <p className="font-semibold">{m.name} {m.isSignature && <Pill tone="orange" className="ml-1 align-middle">Signature</Pill>}</p>
-                    {m.description && <p className="t-caption">{m.description}</p>}
-                  </div>
-                  {m.priceCents !== null && <span className="shrink-0 font-semibold">{formatPeso(m.priceCents)}</span>}
-                </div>
-              ))}
-            </Card>
-          </section>
+          <Section title={t("Menu")}>
+            <Card className="px-4 py-1">{b.menu.map((m) => <div key={m.id} className="flex items-start justify-between gap-4 border-t border-line py-3 first:border-0"><div><p className="font-semibold leading-snug">{m.name}{m.isSignature && <span className="ml-2 rounded-chip bg-orange-soft px-2 py-0.5 text-[13px] text-orange-ink">{t("House favourite")}</span>}</p>{m.description && <p className="t-caption">{m.description}</p>}</div>{m.priceCents !== null && <span className="shrink-0 font-semibold tabular-nums">{formatPeso(m.priceCents)}</span>}</div>)}</Card>
+          </Section>
         )}
 
-        <section className="mt-7">
-          <SectionHeader title="Visit" />
-          <Card className="space-y-3 p-4">
-            <p className="flex gap-3"><MapPin className="mt-0.5 size-5 shrink-0 text-orange" aria-hidden /> <span>{b.address}</span></p>
-            {b.phone && <a href={`tel:${b.phone.replace(/\s/g, "")}`} className="flex gap-3 font-semibold"><Phone className="size-5 text-orange" aria-hidden /> {b.phone}</a>}
-            {b.website && <a href={b.website} target="_blank" rel="noopener noreferrer" className="flex gap-3 font-semibold"><Globe className="size-5 text-orange" aria-hidden /> {b.website.replace(/^https?:\/\//, "")}</a>}
-            {b.socialLinks.instagram && <p className="flex gap-3 font-semibold"><AtSign className="size-5 text-orange" aria-hidden /> {b.socialLinks.instagram}</p>}
-            <div className="flex gap-3">
-              <Clock className="mt-0.5 size-5 shrink-0 text-orange" aria-hidden />
-              <ul className="flex-1 space-y-1 text-sm">
-                {DAY_NAMES.map((d, i) => {
-                  const rows = b.hours.filter((h) => h.dayOfWeek === i);
-                  return (
-                    <li key={d} className={cn("flex justify-between", d === today && "font-bold text-ink")}>
-                      <span className={d === today ? "" : "text-ink-soft"}>{d}</span>
-                      <span>{rows.length ? rows.map((h) => `${formatMinutes(h.openMin)} – ${formatMinutes(h.closeMin)}`).join(", ") : "Closed"}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
+        <Section title={t("Finding it")}>
+          <Card className="space-y-1 p-4">
+            <p className="flex gap-3 py-1.5"><MapPin className="mt-0.5 size-5 shrink-0 text-orange-ink" aria-hidden /> <span>{b.address}</span></p>
+            {b.hours.length > 0 && <Hours b={b} />}
+            {b.phone && <a href={`tel:${b.phone.replace(/\s/g, "")}`} className="flex min-h-11 items-center gap-3 font-semibold"><Phone className="size-5 text-orange-ink" aria-hidden /> {b.phone}</a>}
+            {b.website && <a href={b.website} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-3 font-semibold"><Globe className="size-5 text-orange-ink" aria-hidden /> <span className="truncate">{b.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</span></a>}
+            {b.socialLinks.facebook && <p className="flex min-h-11 items-center gap-3 font-semibold"><ThumbsUp className="size-5 text-orange-ink" aria-hidden /> <span className="truncate">{b.socialLinks.facebook.replace(/^https?:\/\/(www\.)?/, "")}</span></p>}
+            {b.socialLinks.instagram && <p className="flex min-h-11 items-center gap-3 font-semibold"><AtSign className="size-5 text-orange-ink" aria-hidden /> {b.socialLinks.instagram}</p>}
           </Card>
-        </section>
+        </Section>
 
         {b.reviews.length > 0 && (
-          <section className="mt-7">
-            <SectionHeader title="What explorers say" />
-            <div className="space-y-2.5">
-              {b.reviews.map((r) => (
-                <Card key={r.id} className="p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold">{r.author}</span>
-                    <span className="flex" aria-label={`${r.rating} out of 5 stars`}>
-                      {Array.from({ length: 5 }, (_, i) => <Star key={i} className={cn("size-4", i < r.rating ? "fill-yellow text-yellow" : "text-line")} aria-hidden />)}
-                    </span>
-                  </div>
-                  <p className="t-body mt-1.5 text-ink-soft">{r.body}</p>
-                  <p className="t-caption mt-1">{timeAgo(r.createdAt)}</p>
-                </Card>
-              ))}
-            </div>
-          </section>
+          <Section title={t("What people say")}>
+            <div className="space-y-2.5">{b.reviews.map((r) => <Card key={r.id} className="p-4"><div className="flex items-center justify-between"><span className="font-semibold">{r.author}</span><span className="flex" role="img" aria-label={t("{n} out of 5 stars", { n: r.rating })}>{Array.from({ length: 5 }, (_, i) => <Star key={i} className={cn("size-4", i < r.rating ? "fill-yellow text-yellow" : "fill-line text-line")} aria-hidden />)}</span></div><p className="mt-1.5">{r.body}</p><p className="t-caption mt-1">{timeAgo(r.createdAt, undefined, lang)}</p></Card>)}</div>
+          </Section>
         )}
 
-        <div className="py-8 text-center">
-          <button onClick={() => setReportOpen(true)} className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-soft hover:text-danger-ink">
-            <Flag className="size-4" aria-hidden /> Report incorrect info or a problem
-          </button>
-        </div>
+        <button type="button" onClick={() => setReportOpen(true)} className="mx-auto mt-6 flex min-h-11 items-center gap-1.5 text-sm font-semibold text-ink-soft"><Flag className="size-4" aria-hidden /> {t("Something wrong here? Tell us")}</button>
+      </div>
+
+      {/* Always within reach of a thumb. */}
+      <div className="sticky bottom-[5.6rem] z-20 px-4 pb-2 pt-4">
+        {cooldown ? (
+          <div className="flex items-center gap-3 rounded-card bg-white px-4 py-3 shadow-lift"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-teal-soft text-teal-ink"><Timer className="size-6" aria-hidden /></span><p className="leading-snug"><b>{t("Checked in!")}</b><br /><span className="text-[15px] text-ink-soft">{t("You can check in again in {time}.", { time: timeUntil(cooldown, undefined, lang) })}</span></p></div>
+        ) : (
+          <Button size="lg" block className="shadow-lift" onClick={() => setCheckinOpen(true)} icon={<MapPin className="size-5" aria-hidden />}>{t("Check in")}</Button>
+        )}
       </div>
 
       <CheckinSheet business={b} scannedCode={from.get("code")} open={checkinOpen} onClose={() => setCheckinOpen(false)} />
-      <Modal open={Boolean(lightbox)} onClose={() => setLightbox(null)} className="max-w-3xl p-2" title={undefined}>
-        {lightbox && <img src={lightbox.url} alt={lightbox.alt} className="w-full rounded-2xl" />}
-      </Modal>
+      <Modal open={Boolean(lightbox)} onClose={() => setLightbox(null)} className="max-w-3xl p-2" title={undefined}>{lightbox && <img src={lightbox.url} alt={lightbox.alt} className="w-full rounded-2xl" />}</Modal>
       <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} targetType="BUSINESS" targetId={b.id} />
     </article>
   );
 }
 
-function KinPanel({ b }: { b: BusinessDetailDTO }) {
-  const s = b.kinSpecies!;
-  const mine = b.me?.kin ?? null;
-  const t = rarityTokens[s.rarity];
-  const current = mine ? (s.evolutions.find((e) => e.stage === mine.stage) ?? s.evolutions[0]!) : s.evolutions[0]!;
-  return (
-    <section className="mt-7">
-      <SectionHeader title={mine ? "Your Kin here" : "Kin of this place"} subtitle={mine ? undefined : "Check in to collect it"} />
-      <Card className="overflow-hidden">
-        <div className="flex items-center gap-4 p-4" style={{ background: `linear-gradient(135deg, ${t.soft}, #fff 70%)` }}>
-          <div className="shrink-0">
-            <KinArt artworkKey={current.artworkKey} size={120} float title={current.name} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <RarityBadge rarity={s.rarity} />
-            <h3 className="t-heading mt-1.5">{s.name}</h3>
-            <p className="t-caption">{mine ? current.name : s.title}</p>
-            <p className="mt-2 text-sm font-semibold text-ink">
-              {s.ability.name}
-              {s.ability.comingSoon && <span className="ml-1 text-xs font-medium text-ink-faint">(coming soon)</span>}
-            </p>
-            <p className="t-caption">{s.ability.description}</p>
-          </div>
-        </div>
-        {mine && (
-          <div className="border-t border-line px-4 py-3">
-            <div className="mb-1.5 flex justify-between text-sm font-semibold">
-              <span>Level {mine.level}{mine.status === "MAXED" ? " · MAX" : ` / ${s.maxLevel}`}</span>
-              <span className="text-ink-soft">{mine.status === "MAXED" ? "Reward unlocked!" : `${mine.xpToNext} bond XP to go`}</span>
-            </div>
-            <ProgressBar value={mine.ratio} tone={mine.status === "MAXED" ? "yellow" : "teal"} label={`${s.name} level`} />
-            {mine.cycle > 0 && <p className="t-caption mt-1.5">Journey #{mine.cycle + 1} · {mine.cycle} completed</p>}
-          </div>
-        )}
-        <div className="flex gap-2 overflow-x-auto border-t border-line p-3 scrollbar-none" aria-label="Evolution path">
-          {s.evolutions.map((e) => {
-            const reached = mine ? mine.stage >= e.stage : e.stage === 1;
-            return (
-              <div key={e.stage} className={cn("flex min-w-28 flex-1 flex-col items-center rounded-2xl p-2 text-center", reached ? "bg-cream" : "bg-ink/[0.03]")}>
-                <div className="relative">
-                  <KinArt artworkKey={e.artworkKey} size={64} silhouette={!reached} />
-                  {!reached && <Lock className="absolute inset-0 m-auto size-5 text-ink/30" aria-hidden />}
-                </div>
-                <p className="mt-1 text-xs font-semibold">{reached ? e.name : "???"}</p>
-                <p className="text-[11px] text-ink-soft">Lv {e.minLevel}</p>
-              </div>
-            );
-          })}
-        </div>
-        {mine && (
-          <Link href={`/kins/${mine.id}`} className="block border-t border-line py-3 text-center text-sm font-semibold text-orange-ink">
-            View {s.name}
-          </Link>
-        )}
-      </Card>
-    </section>
-  );
-}
+const Section = ({ title, children }: { title: string; children: React.ReactNode }) => <section className="mt-8"><h2 className="t-heading mb-3 px-1">{title}</h2>{children}</section>;
 
-export function EventRow({ e }: { e: BusinessDetailDTO["events"][number] }) {
-  const qc = useQueryClient();
-  const [going, setGoing] = useState(false);
-  const join = useMutation({
-    mutationFn: () => api<{ going: boolean }>(`/api/events/${e.id}/join`, { method: "POST" }),
-    onSuccess: (r) => {
-      setGoing(r.going);
-      toast.success(r.going ? "You're going! Check in at the event for bonus progress." : "RSVP removed");
-      void qc.invalidateQueries({ queryKey: ["explore"] });
-    },
-    onError: (err) => toast.error(err.message),
-  });
-  const live = new Date(e.startsAt) <= new Date() && new Date(e.endsAt) >= new Date();
+/** Today first; the rest of the week is one tap away. */
+function Hours({ b }: { b: BusinessDetailDTO }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const today = localDayOfWeek(new Date(), TZ);
+  const line = (d: number) => {
+    const rows = b.hours.filter((h) => h.dayOfWeek === d);
+    return rows.length ? rows.map((h) => `${formatMinutes(h.openMin)} – ${formatMinutes(h.closeMin)}`).join(", ") : t("Closed");
+  };
   return (
-    <Card className="flex items-center gap-3 p-3.5">
-      <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-yellow-soft text-orange-ink"><CalendarDays className="size-6" aria-hidden /></span>
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold">{e.name} {live && <Pill tone="orange" className="ml-1 align-middle">Live</Pill>}</p>
-        <p className="t-caption">{formatEventDate(e.startsAt)} · {e.going} going{e.capacity ? ` / ${e.capacity}` : ""}</p>
+    <div className="flex gap-3">
+      <Clock className="mt-3 size-5 shrink-0 text-orange-ink" aria-hidden />
+      <div className="flex-1">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center gap-2 text-left"><span className="flex-1"><b>{t("Today")}</b>, {line(today)}</span><ChevronDown className={cn("size-5 text-ink-soft transition-transform", open && "rotate-180")} aria-hidden /></button>
+        {open && <ul className="pb-2 text-[15px]">{Array.from({ length: 6 }, (_, i) => (today + 1 + i) % 7).map((d) => <li key={d} className="flex justify-between py-1"><span className="text-ink-soft">{t(DAY_NAMES[d]!)}</span><span>{line(d)}</span></li>)}</ul>}
       </div>
-      <Button size="sm" variant={going ? "teal" : "secondary"} onClick={() => join.mutate()} loading={join.isPending}>{going ? "Going" : "RSVP"}</Button>
-    </Card>
+    </div>
   );
 }
 
 function PlaceSkeleton() {
+  const t = useT();
   return (
-    <div className="mx-auto max-w-2xl" aria-busy aria-label="Loading place">
+    <div className="mx-auto max-w-2xl" aria-busy aria-label={t("Loading")}>
       <Skeleton className="h-72 w-full rounded-none" />
-      <div className="space-y-3 p-4">
-        <Skeleton className="h-5 w-32" />
-        <Skeleton className="h-9 w-3/4" />
-        <Skeleton className="h-4 w-1/2" />
-        <Skeleton className="mt-4 h-24 w-full" />
-        <Skeleton className="h-44 w-full" />
-      </div>
+      <div className="space-y-3 p-4"><Skeleton className="h-5 w-32" /><Skeleton className="h-9 w-3/4" /><Skeleton className="h-4 w-1/2" /><Skeleton className="mt-4 h-60 w-full" /></div>
     </div>
   );
 }

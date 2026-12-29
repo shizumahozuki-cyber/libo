@@ -6,7 +6,7 @@ export interface Analytics {
 
 export interface ManageDTO {
   id: string; slug: string; name: string; tagline: string | null; description: string; status: string; statusReason: string | null; publishedAt: string | null;
-  phone: string | null; website: string | null; email: string | null; priceLevel: number; avgSpendCents: number | null; tags: string[]; cuisine: string[]; socialLinks: Record<string, string>;
+  phone: string | null; website: string | null; email: string | null; priceLevel: number; avgSpendCents: number | null; joinsSeason: boolean; tags: string[]; cuisine: string[]; socialLinks: Record<string, string>;
   category: { name: string; slug: string }; city: { name: string }; neighborhood: { name: string } | null;
   locations: { id: string; address: string; lat: number; lng: number; radiusM: number }[];
   hours: { dayOfWeek: number; openMin: number; closeMin: number }[];

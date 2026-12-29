@@ -5,6 +5,7 @@ import type { BusinessDetailDTO, BusinessSummaryDTO, EventDTO, KinSpeciesDTO, Re
 import { db } from "../db";
 import { Errors } from "../errors";
 import { getGameConfig } from "./config.service";
+import { currentSeason } from "./season.service";
 
 const NEW_DAYS = 30;
 const TZ = "Asia/Manila";
@@ -43,7 +44,7 @@ export async function toSummaries(rows: BusinessWithSummary[], opts: { userId: s
   const now = opts.now ?? new Date();
   const cfg = await getGameConfig();
   const ids = rows.map((r) => r.id);
-  const [ratings, visited] = await Promise.all([ratingsFor(ids), visitedSet(opts.userId, ids)]);
+  const [ratings, visited, season] = await Promise.all([ratingsFor(ids), visitedSet(opts.userId, ids), currentSeason(now)]);
   return rows.map((b) => {
     const loc = b.locations[0];
     const cover = b.media.find((m) => m.kind === "COVER");
@@ -74,6 +75,7 @@ export async function toSummaries(rows: BusinessWithSummary[], opts: { userId: s
       isHiddenGem: b._count.checkIns < cfg.checkin.hiddenGemThreshold,
       isOpenNow: isOpenAt(b.hours, now, TZ),
       visited: visited.has(b.id),
+      inSeason: Boolean(season && b.joinsSeason),
     };
   });
 }
@@ -126,7 +128,7 @@ export function toSpeciesDTO(s: Prisma.KinSpeciesGetPayload<{ include: { evoluti
     lore: s.lore,
     maxLevel: s.maxLevel,
     ability: ability.success
-      ? { name: ability.data.name, description: ability.data.description, comingSoon: ability.data.type === "group_bonus" }
+      ? { name: ability.data.name, description: ability.data.description, comingSoon: false }
       : { name: "Mystery", description: "This Kin's ability is still being discovered.", comingSoon: true },
     evolutions: [...s.evolutions].sort((a, b) => a.stage - b.stage).map((e) => ({ stage: e.stage, name: e.name, minLevel: e.minLevel, artworkKey: e.artworkKey, description: e.description })),
     business: s.business,

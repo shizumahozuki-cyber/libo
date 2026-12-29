@@ -5,13 +5,14 @@ import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persist
 import { MotionConfig } from "motion/react";
 import { useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/Toast";
+import { LangProvider, type Dict, type Lang } from "@/i18n";
 import { ApiError } from "@/lib/api";
 import { trackClient } from "@/lib/analytics-client";
 
 /** Queries whose cached data is worth keeping offline (profile, Kin, quests, recently viewed places). */
 const PERSISTED = new Set(["me", "kins", "kin", "quests", "business", "rewards", "explore"]);
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({ lang, dict, children }: { lang?: Lang; dict?: Dict | null; children: React.ReactNode }) {
   const [client] = useState(
     () =>
       new QueryClient({
@@ -34,10 +35,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, []);
 
   const inner = (
-    <MotionConfig reducedMotion="user">
-      {children}
-      <Toaster />
-    </MotionConfig>
+    <LangProvider lang={lang} dict={dict}>
+      <MotionConfig reducedMotion="user">
+        {children}
+        <Toaster />
+      </MotionConfig>
+    </LangProvider>
   );
   return (
     <PersistQueryClientProvider

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { FlaskConical, HandCoins, MapPinPlus, RotateCcw, Store, User, X } from "lucide-react";
+import { FlaskConical, Footprints, HandCoins, MapPinPlus, RotateCcw, Store, User, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getWorld, resetWorld, save } from "./mock/state";
-import { confirmMyRedemption, hasOpenRedemption } from "./mock/backend";
+import { currentExplorer, getWorld, resetWorld, save } from "./mock/state";
+import { confirmMyRedemption, friendWalksIn, hasOpenRedemption } from "./mock/backend";
+import { toast } from "@/components/ui/Toast";
 
 /**
  * Prototype-only helper: a small floating button to switch between the explorer and
@@ -31,10 +32,13 @@ export function PrototypeBadge() {
       </button>
       {open && (
         <div className="w-56 rounded-2xl bg-white p-2 text-sm shadow-lift">
-          <p className="t-badge px-2 py-1 text-purple">Prototype</p>
+          <p className="t-badge px-2 py-1 text-purple-ink">Prototype</p>
           <button onClick={() => switchTo("jade", "/map")} className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left font-semibold hover:bg-cream"><User className="size-4" /> Explorer view (Jade)</button>
           {hasOpenRedemption() && (
             <button onClick={() => { confirmMyRedemption(); void qc.invalidateQueries(); setOpen(false); }} className="flex w-full items-center gap-2 rounded-xl bg-yellow-soft px-2 py-2.5 text-left font-semibold"><HandCoins className="size-4 shrink-0" /> The café scanned my code on another phone</button>
+          )}
+          {Boolean(currentExplorer()?.friends.length) && (
+            <button onClick={() => { const news = friendWalksIn(); void qc.invalidateQueries(); setOpen(false); if (news) toast.success(news); }} className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left font-semibold hover:bg-cream"><Footprints className="size-4 shrink-0" /> A friend walks into the café</button>
           )}
           <button onClick={() => switchTo("business", "/business/redeem")} className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left font-semibold hover:bg-cream"><Store className="size-4" /> Business view (Moonlight)</button>
           <button onClick={() => { setOpen(false); nav("/for-business"); }} className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left font-semibold hover:bg-cream"><MapPinPlus className="size-4" /> Pitch: set up a new café</button>
@@ -46,7 +50,7 @@ export function PrototypeBadge() {
               try { localStorage.removeItem("libo-cache-v1"); } catch {}
               window.location.assign("/welcome");
             }}
-            className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left font-semibold text-danger hover:bg-cream"
+            className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left font-semibold text-danger-ink hover:bg-cream"
           >
             <RotateCcw className="size-4" /> Reset demo
           </button>

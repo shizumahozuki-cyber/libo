@@ -1,62 +1,56 @@
 "use client";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { NeedsBusiness } from "@/features/business/BusinessShell";
-import { AnalyticsChart, StatTile } from "@/features/business/AnalyticsChart";
 import type { Analytics } from "@/features/business/types";
-import { Card, SectionHeader } from "@/components/ui/Card";
-import { Tabs } from "@/components/ui/Tabs";
+import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Tabs } from "@/components/ui/Tabs";
+import { useLang, useT } from "@/i18n";
 import { api } from "@/lib/api";
+
+const AnalyticsChart = dynamic(() => import("@/features/business/AnalyticsChart").then((m) => m.AnalyticsChart), { ssr: false, loading: () => <Skeleton className="h-64" /> });
 
 export default function AnalyticsPage() {
   return <NeedsBusiness>{(b) => <Inner id={b.id} />}</NeedsBusiness>;
 }
 
+/** Every count, for owners who like to dig. "Your week" is the short version. */
 function Inner({ id }: { id: string }) {
+  const t = useT();
+  const { locale } = useLang();
   const [days, setDays] = useState<"7" | "30" | "90">("30");
   const q = useQuery({ queryKey: ["biz-analytics", id, Number(days)], queryFn: () => api<Analytics>(`/api/businesses/${id}/analytics?days=${days}`) });
-  const t = q.data?.totals;
-  const conv = t && t.profileViews ? Math.round((t.uniqueVisitors / t.profileViews) * 100) : 0;
+  const n = q.data?.totals;
+  const groups = n && [
+    { title: t("Before they come"), rows: [[t("Times you were on someone's map"), n.mapImpressions], [t("Times your page was opened"), n.profileViews]] },
+    { title: t("When they're here"), rows: [[t("Check-ins"), n.checkins], [t("Different people"), n.uniqueVisitors], [t("First time at your place"), n.discoveries], [t("Came more than once"), n.repeatVisitors]] },
+    { title: t("What they do"), rows: [[t("Raising your Kin, all time"), n.kinCollectors], [t("Rewards earned"), n.rewardsUnlocked], [t("Rewards used"), n.rewardsRedeemed], [t("Quests finished"), n.questsCompleted], [t("Joined an event"), n.eventParticipation]] },
+  ] as { title: string; rows: [string, number][] }[] | undefined;
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="t-display">Analytics</h1><p className="t-body text-ink-soft">How explorers find and visit you</p></div>
-        <Tabs value={days} onChange={setDays} tabs={[{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" }]} />
-      </div>
-      {!t ? <Skeleton className="h-96" /> : (
-        <>
-          <section><SectionHeader title="Discovery" subtitle="Before the visit" />
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <StatTile label="Map impressions" value={t.mapImpressions} />
-              <StatTile label="Profile views" value={t.profileViews} />
-              <StatTile label="New discoveries" value={t.discoveries} hint="First-ever visits" />
-              <StatTile label="View → visit" value={`${conv}%`} hint="Unique visitors / views" />
-            </div>
-          </section>
-          <section><SectionHeader title="Visits" />
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-              <StatTile label="Check-ins" value={t.checkins} />
-              <StatTile label="Unique visitors" value={t.uniqueVisitors} />
-              <StatTile label="Repeat visitors" value={t.repeatVisitors} />
-            </div>
-            <Card className="mt-3 p-4"><AnalyticsChart series={q.data!.series} height={280} /></Card>
-          </section>
-          <section><SectionHeader title="Engagement" subtitle="Kins, rewards, quests and events" />
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-              <StatTile label="Kin collectors" value={t.kinCollectors} hint="All-time" />
-              <StatTile label="Kin interactions" value={t.kinInteractions} />
-              <StatTile label="Rewards unlocked" value={t.rewardsUnlocked} />
-              <StatTile label="Rewards redeemed" value={t.rewardsRedeemed} />
-              <StatTile label="Quests completed" value={t.questsCompleted} />
-              <StatTile label="Event RSVPs" value={t.eventParticipation} />
-            </div>
-          </section>
-          <details className="rounded-card bg-white p-4 shadow-card"><summary className="cursor-pointer font-semibold">Daily table</summary>
-            <table className="mt-3 w-full text-sm"><thead><tr className="text-left text-ink-soft"><th className="py-1">Date</th><th>Check-ins</th><th>Unique</th></tr></thead>
-              <tbody>{q.data!.series.slice().reverse().map((r) => <tr key={r.date} className="border-t border-line"><td className="py-1.5">{r.date}</td><td>{r.checkins}</td><td>{r.unique}</td></tr>)}</tbody></table>
+    <div className="mx-auto max-w-3xl">
+      <h1 className="t-display">{t("All numbers")}</h1>
+      <Tabs className="mt-4" value={days} onChange={setDays} tabs={[{ value: "7", label: t("7 days") }, { value: "30", label: t("30 days") }, { value: "90", label: t("90 days") }]} />
+      {!groups ? <Skeleton className="mt-4 h-96" /> : (
+        <div className="mt-4 space-y-4">
+          <Card className="p-4"><AnalyticsChart series={q.data!.series} height={240} /></Card>
+          <div className="grid gap-4 md:grid-cols-3">
+            {groups.map((g) => (
+              <Card key={g.title} className="p-5">
+                <h2 className="t-subheading">{g.title}</h2>
+                <dl className="mt-2">{g.rows.map(([label, value]) => <div key={label} className="flex items-baseline justify-between gap-3 border-t border-line py-2.5 first:border-0"><dt className="text-[15px]">{label}</dt><dd className="font-display text-xl font-semibold tabular-nums">{value.toLocaleString("en-PH")}</dd></div>)}</dl>
+              </Card>
+            ))}
+          </div>
+          <details className="rounded-card bg-white p-5 shadow-card">
+            <summary className="cursor-pointer font-semibold">{t("Day by day")}</summary>
+            <table className="mt-3 w-full text-[15px] tabular-nums">
+              <thead><tr className="text-left text-sm text-ink-soft"><th className="py-1.5 font-semibold">{t("Day")}</th><th className="text-right font-semibold">{t("Check-ins")}</th><th className="text-right font-semibold">{t("Different people")}</th></tr></thead>
+              <tbody>{q.data!.series.slice().reverse().map((r) => <tr key={r.date} className="border-t border-line"><td className="py-2">{new Date(`${r.date}T12:00:00+08:00`).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" })}</td><td className="text-right">{r.checkins}</td><td className="text-right">{r.unique}</td></tr>)}</tbody>
+            </table>
           </details>
-        </>
+        </div>
       )}
     </div>
   );

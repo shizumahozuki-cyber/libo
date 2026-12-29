@@ -21,7 +21,7 @@ async function tapFor(button: Locator, result: Locator) {
 test("check in → Kin evolves → reward → staff confirm it → Kin starts again", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "explorer" }).click();
+  await page.getByRole("button", { name: "a customer" }).click();
   await expect(page).toHaveURL(/\/map/);
   await expect(page.locator(".maplibregl-canvas")).toBeVisible();
   await page.getByRole("button", { name: /^Moonlight Café, Coffee, Bigbrew lives here/ }).click();
@@ -32,16 +32,17 @@ test("check in → Kin evolves → reward → staff confirm it → Kin starts ag
   await page.getByRole("button", { name: /simulate being here/ }).click();
   await page.getByRole("button", { name: "Check in here" }).click();
   await expect(page.getByRole("heading", { name: "Checked in!" })).toBeVisible();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByText("Max level!")).toBeVisible();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("A snack for your Kins: pandesal")).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByText("Fully grown!")).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("heading", { name: "Your Kin evolved!" })).toBeVisible();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText("Free Moonlight Signature")).toBeVisible();
   await page.getByRole("button", { name: "Keep exploring" }).click();
 
   await page.goto("/rewards");
-  await page.getByRole("button", { name: "Redeem" }).first().click();
+  await page.getByRole("button", { name: "Use it" }).first().click();
   const codeText = page.locator("p.font-display.text-4xl");
   await tapFor(page.getByRole("button", { name: /show code/ }), codeText);
   await expect(codeText).toHaveText(/^[A-Z0-9]{6}$/);
@@ -62,26 +63,37 @@ test("check in → Kin evolves → reward → staff confirm it → Kin starts ag
   await page.getByRole("button", { name: "Prototype menu" }).click();
   await page.getByRole("button", { name: /Explorer view/ }).click();
   await page.goto("/place/moonlight-cafe");
-  await expect(page.getByText(/Level 1 \/ 10/)).toBeVisible();
-  await expect(page.getByText(/Journey #2/)).toBeVisible();
+  await expect(page.getByText("Level 1 of 10, journey 2")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test("every screen opens without an error", async ({ page }) => {
-  const errors = collectErrors(page);
-  await page.goto("/");
-  await page.getByRole("button", { name: "explorer" }).click();
-  await expect(page).toHaveURL(/\/map/);
-  for (const [path, heading] of [["/explore", "Explore"], ["/quests", "Quests"], ["/rewards", "Rewards"], ["/profile", "Jade"], ["/kins", "Kin Collection"], ["/passport", "LIBO Passport"], ["/leaderboard", "Leaderboard"], ["/notifications", "Notifications"], ["/settings", "Settings"]] as const) {
-    await page.goto(path);
-    await expect(page.getByRole("heading", { level: 1, name: heading }), path).toBeVisible();
-  }
-  await page.getByRole("button", { name: "Prototype menu" }).click();
-  await page.getByRole("button", { name: /Business view/ }).click();
-  await expect(page).toHaveURL(/\/business\/redeem/);
-  for (const [path, heading] of [["/business", "Moonlight Café"], ["/business/checkin-code", /Check in at/], ["/business/profile", "Profile"], ["/business/kin", "Your Kin"], ["/business/rewards", "Rewards"], ["/business/quests", "Quests"], ["/business/events", "Events"], ["/business/analytics", "Analytics"]] as const) {
-    await page.goto(path);
-    await expect(page.getByRole("heading", { level: 1, name: heading }), path).toBeVisible();
-  }
-  expect(errors).toEqual([]);
-});
+const EXPLORER = [
+  ["/explore", "Explore", "Libot"], ["/quests", "Quests", "Quests"], ["/rewards", "Rewards", "Rewards"], ["/profile", "Jade", "Jade"], ["/kins", "My Kins", "Mga Kin ko"], ["/passport", "LIBO Passport", "LIBO Passport"], ["/leaderboard", "Ranking", "Ranggo"],
+  ["/notifications", "Notifications", "Mga balita"], ["/settings", "Settings", "Settings"], ["/friends", "Friends", "Mga kaibigan"], ["/season", "Amihan", "Amihan"], ["/scan", "Scan to check in", "Mag-scan para mag-check in"],
+] as const;
+const OWNER = [
+  ["/business", "Moonlight Café", "Moonlight Café"], ["/business/report", "Your week", "Linggo mo"], ["/business/rewards", "Rewards", "Rewards"], ["/business/more", "More", "Iba pa"], ["/business/checkin-code", "Check-in code", "Check-in code"], ["/business/profile", "Photos and details", "Mga litrato at detalye"], ["/business/kin", "Your Kin", "Ang Kin mo"],
+  ["/business/poster", "Counter poster", "Poster sa counter"], ["/business/quests", "Quests", "Quests"], ["/business/events", "Events", "Mga event"], ["/business/analytics", "All numbers", "Lahat ng numero"], ["/business/help", "Questions and answers", "Mga tanong at sagot"],
+] as const;
+
+for (const lang of ["English", "Filipino"] as const)
+  test(`every screen opens without an error, in ${lang}`, async ({ page }) => {
+    const errors = collectErrors(page);
+    const name = (en: string, fil: string) => (lang === "English" ? en : fil);
+    await page.goto("/");
+    await page.getByRole("button", { name: lang }).click();
+    await page.getByRole("button", { name: name("a customer", "customer"), exact: true }).click();
+    await expect(page).toHaveURL(/\/map/);
+    for (const [path, en, fil] of EXPLORER) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1, name: name(en, fil) }), path).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Prototype menu" }).click();
+    await page.getByRole("button", { name: /Business view/ }).click();
+    await expect(page).toHaveURL(/\/business\/redeem/);
+    for (const [path, en, fil] of OWNER) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1, name: name(en, fil) }), path).toBeVisible();
+    }
+    expect(errors).toEqual([]);
+  });

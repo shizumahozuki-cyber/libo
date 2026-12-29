@@ -14,7 +14,7 @@ import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import sharp from "sharp";
 import { PrismaClient, type Prisma } from "@prisma/client";
-import { BADGES, BUSINESSES, CATEGORIES, CITIES, EVENTS, EXPLORERS, KINS, MOONLIGHT_CROWD, QUESTS, REVIEWS, REWARDS } from "./seed-data/content";
+import { BADGES, BUSINESSES, CATEGORIES, CITIES, EVENTS, EXPLORERS, JADES_FRIENDS, JADES_REQUEST, KINS, MOONLIGHT_CROWD, MOONLIGHT_PAIRS, QUESTS, REVIEWS, REWARDS, SEASONS } from "./seed-data/content";
 import { logoSvg, sceneSvg, type SceneKind } from "./seed-data/scenes";
 import { performCheckin } from "../src/server/services/checkin.service";
 import { claimQuest } from "../src/server/services/quest.service";
@@ -79,6 +79,7 @@ async function clearDemo() {
   await db.questProgress.deleteMany({ where: { OR: [{ userId: { in: demoUserIds } }, { quest: { slug: { in: QUESTS.map((q) => q.slug) } } }] } });
   await db.event.deleteMany({ where: { businessId: { in: ids } } });
   await db.quest.deleteMany({ where: { slug: { in: QUESTS.map((q) => q.slug) } } });
+  await db.season.deleteMany({ where: { slug: { in: SEASONS.map((s) => s.slug) } } });
   await db.reward.deleteMany({ where: { businessId: { in: ids } } });
   await db.kinSpecies.deleteMany({ where: { id: { in: speciesIds } } });
   await db.business.deleteMany({ where: demoPlaces });
@@ -189,7 +190,7 @@ async function main() {
     const s = await db.kinSpecies.create({
       data: {
         slug: k.key, name: k.name, title: k.title, rarity: k.rarity, categoryId: categories.get(k.category)?.id, businessId: k.business ? biz.get(k.business)!.id : null,
-        personality: k.personality, lore: k.lore, ability: k.ability, maxLevel: k.maxLevel, templateKey: k.templateKey,
+        personality: k.personality, lore: k.lore, ability: k.ability, maxLevel: k.maxLevel, templateKey: k.templateKey, favouriteSnack: k.snack,
         availableFrom: k.availableFrom ? new Date(k.availableFrom) : null, availableTo: k.availableTo ? new Date(k.availableTo) : null,
         palette: k.key === "parol-maya" ? { variant: "parol" } : {},
         evolutions: { create: k.stages.map((st, i) => ({ stage: i + 1, name: st.name, minLevel: st.minLevel, description: st.description, artworkKey: `${k.key === "parol-maya" ? "parol" : k.art}-${i + 1}` })) },
@@ -206,17 +207,21 @@ async function main() {
     });
     rewards.set(r.key, row.id);
   }
+  const seasons = new Map<string, { id: string; startsAt: Date; endsAt: Date }>();
+  for (const { kin, ...x } of SEASONS) seasons.set(x.slug, await db.season.create({ data: { ...x, startsAt: new Date(x.startsAt), endsAt: new Date(x.endsAt), kinSpeciesId: species.get(kin) } }));
   const quests = new Map<string, string>();
   for (const q of QUESTS) {
     const requirements = q.requirements.map((r) => (r.type === "visit_business" ? { ...r, businessId: biz.get(r.businessId)!.id } : r));
     const { rewardKey, kinKey, ...reward } = q.reward;
+    const season = q.season ? seasons.get(q.season) : undefined;
     const row = await db.quest.create({
       data: {
         slug: q.slug, title: q.title, description: q.description, type: q.type, requirements, sortOrder: q.sortOrder,
         reward: { ...reward, ...(rewardKey ? { rewardId: rewards.get(rewardKey) } : {}), ...(kinKey ? { kinSpeciesId: species.get(kinKey) } : {}) },
         businessId: q.business ? biz.get(q.business)!.id : null, cityId: q.city ? cities.get(q.city)!.id : null,
-        startsAt: q.startsInDays ? at(-q.startsInDays, 0) : new Date(NOW.getTime() - 90 * 86_400_000),
-        endsAt: q.endsInDays ? at(-q.endsInDays, 23, 59) : null,
+        seasonId: season?.id,
+        startsAt: season?.startsAt ?? (q.startsInDays ? at(-q.startsInDays, 0) : new Date(NOW.getTime() - 90 * 86_400_000)),
+        endsAt: season?.endsAt ?? (q.endsInDays ? at(-q.endsInDays, 23, 59) : null),
       },
     });
     quests.set(q.slug, row.id);
@@ -232,6 +237,12 @@ async function main() {
     });
     for (const [email] of [...explorers].slice(0, 2 + Math.floor(rand() * 5))) await db.eventParticipation.create({ data: { eventId: ev.id, userId: explorers.get(email)!.id } });
   }
+
+  // ── Friends ──
+  const befriend = (a: string, b: string, daysAgo: number, accepted = true) =>
+    db.friendship.create({ data: { userAId: a < b ? a : b, userBId: a < b ? b : a, requestedById: a, createdAt: at(daysAgo, 18), acceptedAt: accepted ? at(daysAgo, 19) : null } });
+  for (const [i, email] of JADES_FRIENDS.entries()) await befriend(explorers.get(email)!.id, explorers.get("jade@demo.libo.app")!.id, 40 - i * 9);
+  await befriend(explorers.get(JADES_REQUEST)!.id, explorers.get("jade@demo.libo.app")!.id, 1, false);
 
   // ── Replay explorer journeys through the real check-in service ──
   type Visit = { slug: string; when: Date };
@@ -313,13 +324,19 @@ async function main() {
   const moonlight = biz.get("moonlight-cafe")!;
   const today = new Date(NOW.getTime() + MANILA_OFFSET_H * 3_600_000);
   const sinceMonday = (today.getUTCDay() + 6) % 7;
+  const crowd = new Map<string, string>();
   for (const [i, c] of MOONLIGHT_CROWD.entries()) {
+    const partnerIndex = MOONLIGHT_CROWD.findIndex((x) => x.name === MOONLIGHT_PAIRS[c.name]);
     const u = await mkUser(`${c.name.toLowerCase()}@crowd.demo.libo.app`, "USER", `${c.name.toLowerCase()}_${10 + i}`, c.name, { interests: ["coffee"], cityId: cities.get("daet")!.id });
+    crowd.set(c.name, u.id);
+    if (partnerIndex >= 0) await befriend(u.id, crowd.get(MOONLIGHT_PAIRS[c.name]!)!, 60);
     let n = 0;
     for (let week = c.since; week >= (c.last ?? 0); week--) {
       for (const day of [...c.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))) {
         const daysAgo = sinceMonday + week * 7 - ((day + 6) % 7);
-        const when = at(daysAgo, 8 + ((i * 5 + day * 3 + week) % 13), (i * 17 + week * 11) % 60);
+        // Someone with a friend here comes when the friend does, a few minutes later.
+        const like = partnerIndex >= 0 && MOONLIGHT_CROWD[partnerIndex]!.days.includes(day) ? partnerIndex : i;
+        const when = new Date(at(daysAgo, 8 + ((like * 5 + day * 3 + week) % 13), (like * 17 + week * 11) % 60).getTime() + (like === i ? 0 : 6 * 60_000));
         if (when.getTime() > NOW.getTime() - 20 * 60_000) continue; // not in the future
         if (c.skip && ++n % c.skip === 0) continue;
         await visit(u.id, { slug: "moonlight-cafe", when });
@@ -360,6 +377,12 @@ async function main() {
 
   // A sample moderation report.
   await db.report.create({ data: { reporterId: explorers.get("luis@demo.libo.app")!.id, targetType: "BUSINESS", targetId: biz.get("ginintuan-goldsmiths")!.id, reason: "INCORRECT_INFORMATION", details: "Opening hours on Saturday look wrong. They close at noon, not 6." } });
+
+  // Jade's Bigbrew is two snacks away from its best dance move.
+  const jadesBigbrew = await db.userKin.findFirstOrThrow({ where: { userId: jade.id, speciesId: species.get("bigbrew") } });
+  await db.userKin.update({ where: { id: jadesBigbrew.id }, data: { hearts: 3, heartsAt: NOW, fed: 5 } });
+  await db.userKin.updateMany({ where: { userId: jade.id, id: { not: jadesBigbrew.id } }, data: { hearts: 2, heartsAt: NOW, fed: 1 } });
+  await db.user.update({ where: { id: jade.id }, data: { activeKinId: jadesBigbrew.id } });
 
   // Trim replayed notifications to a realistic recent inbox.
   for (const [, u] of explorers) {

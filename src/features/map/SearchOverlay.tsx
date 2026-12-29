@@ -9,6 +9,7 @@ import type { BusinessSummaryDTO } from "@/types/dto";
 import { BusinessCard } from "@/features/businesses/BusinessCard";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { CardSkeleton } from "@/components/ui/Skeleton";
+import { useSay, useT } from "@/i18n";
 
 type Suggestion = { kind: "place"; label: string; href: string } | { kind: "query"; label: string; query: string };
 
@@ -22,6 +23,8 @@ function useDebounced<T>(v: T, ms: number) {
 }
 
 export function SearchOverlay({ open, onClose, origin }: { open: boolean; onClose: () => void; origin: { lat: number; lng: number } | null }) {
+  const t = useT();
+  const say = useSay();
   const [text, setText] = useState("");
   const [submitted, setSubmitted] = useState<string | null>(null);
   const debounced = useDebounced(text, 220);
@@ -46,7 +49,7 @@ export function SearchOverlay({ open, onClose, origin }: { open: boolean; onClos
   return (
     <AnimatePresence>
       {open && (
-        <motion.div className="fixed inset-0 z-[500] overflow-y-auto bg-cream pt-safe" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }} role="dialog" aria-modal aria-label="Search">
+        <motion.div className="fixed inset-0 z-[500] overflow-y-auto bg-cream pt-safe" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }} role="dialog" aria-modal aria-label={t("Search")}>
           <form
             className="sticky top-0 z-10 mx-auto flex max-w-xl items-center gap-2 bg-cream px-4 py-3"
             onSubmit={(e) => {
@@ -55,7 +58,7 @@ export function SearchOverlay({ open, onClose, origin }: { open: boolean; onClos
             }}
             role="search"
           >
-            <button type="button" onClick={onClose} aria-label="Close search" className="inline-flex size-12 items-center justify-center rounded-2xl bg-white shadow-soft">
+            <button type="button" onClick={onClose} aria-label={t("Close search")} className="inline-flex size-12 items-center justify-center rounded-2xl bg-white shadow-soft">
               <ArrowLeft className="size-5" />
             </button>
             <div className="relative flex-1">
@@ -68,12 +71,12 @@ export function SearchOverlay({ open, onClose, origin }: { open: boolean; onClos
                   setSubmitted(null);
                 }}
                 enterKeyHint="search"
-                placeholder="Try “cafés in Daet” or “rare Kins”"
-                aria-label="Search LIBO"
+                placeholder={t("Try “cafés in Daet” or “rare Kins”")}
+                aria-label={t("Search LIBO")}
                 className="h-12 w-full rounded-2xl border-2 border-transparent bg-white pl-12 pr-10 text-[15px] shadow-soft outline-none focus:border-orange"
               />
               {text && (
-                <button type="button" onClick={() => run("")} aria-label="Clear" className="absolute right-2 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-soft">
+                <button type="button" onClick={() => run("")} aria-label={t("Clear")} className="absolute right-2 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-soft">
                   <X className="size-4" />
                 </button>
               )}
@@ -81,7 +84,7 @@ export function SearchOverlay({ open, onClose, origin }: { open: boolean; onClos
           </form>
           <div className="mx-auto max-w-xl px-4 pb-10">
             {!submitted ? (
-              <ul className="space-y-1" aria-label="Suggestions">
+              <ul className="space-y-1" aria-label={t("Suggestions")}>
                 {(suggest.data?.suggestions ?? []).map((s) => (
                   <li key={s.label}>
                     <button
@@ -89,7 +92,7 @@ export function SearchOverlay({ open, onClose, origin }: { open: boolean; onClos
                       className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-white"
                     >
                       <span className="flex size-10 items-center justify-center rounded-xl bg-white shadow-soft">{s.kind === "place" ? <MapPin className="size-4 text-orange" /> : <Search className="size-4 text-ink-soft" />}</span>
-                      <span className="font-semibold">{s.label}</span>
+                      <span className="font-semibold">{s.kind === "query" ? say(s.label) : s.label}</span>
                     </button>
                   </li>
                 ))}
@@ -100,11 +103,11 @@ export function SearchOverlay({ open, onClose, origin }: { open: boolean; onClos
               <ErrorState error={results.error} onRetry={() => results.refetch()} />
             ) : results.data?.results.length ? (
               <>
-                <p className="t-caption mb-3 px-1">{results.data.results.length} result{results.data.results.length > 1 ? "s" : ""} for “{submitted}”</p>
+                <p className="t-caption mb-3 px-1">{t(results.data.results.length === 1 ? "{n} result for “{text}”" : "{n} results for “{text}”", { n: results.data.results.length, text: submitted })}</p>
                 <div className="space-y-3">{results.data.results.map((b) => <BusinessCard key={b.id} b={b} variant="row" />)}</div>
               </>
             ) : (
-              <EmptyState title="Nothing here yet" body={`We couldn't find “${submitted}”. Try a category like coffee, food or things to do.`} art="pilandok-1" />
+              <EmptyState title={t("Nothing here yet")} body={t("We couldn't find “{text}”. Try a category like coffee, food or things to do.", { text: submitted })} art="pilandok-1" />
             )}
           </div>
         </motion.div>

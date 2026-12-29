@@ -15,7 +15,7 @@ const variants: Record<Variant, string> = {
   danger: "bg-[#c9363b] text-white hover:brightness-105",
 };
 const sizes: Record<Size, string> = {
-  sm: "h-9 px-4 text-sm rounded-xl gap-1.5",
+  sm: "h-11 px-4 text-[15px] rounded-xl gap-1.5",
   md: "h-12 px-5 rounded-2xl gap-2",
   lg: "h-14 px-6 text-lg rounded-2xl gap-2.5",
 };

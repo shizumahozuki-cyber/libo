@@ -1,4 +1,5 @@
 /** API data contracts shared by route handlers and the client. Dates are ISO strings. */
+import type { Snack, Trick } from "@/lib/game/care";
 
 export type RarityDTO = "COMMON" | "UNCOMMON" | "RARE" | "EPIC" | "LEGENDARY" | "LIMITED";
 
@@ -40,6 +41,8 @@ export interface BusinessSummaryDTO {
   isHiddenGem: boolean;
   isOpenNow: boolean;
   visited: boolean;
+  /** Visits here count for the season that is on. */
+  inSeason: boolean;
 }
 
 export interface MediaDTO {
@@ -177,7 +180,7 @@ export interface MeDTO {
     interests: string[];
     onboarded: boolean;
     privacy: {
-      visibility: "PUBLIC" | "FOLLOWERS" | "PRIVATE";
+      visibility: "PUBLIC" | "FRIENDS" | "PRIVATE";
       shareActivity: boolean;
       allowFriendRequests: boolean;
       personalizedRecs: boolean;
@@ -187,8 +190,54 @@ export interface MeDTO {
   };
   level: LevelDTO;
   streak: { current: number; longest: number };
-  activeKin: null | { id: string; name: string; stageName: string; artworkKey: string; level: number; rarity: RarityDTO };
-  stats: { placesVisited: number; kinsCollected: number; badges: number; rewardsRedeemed: number; checkins: number; neighborhoods: number; followers: number; following: number };
+  activeKin: null | { id: string; name: string; stageName: string; artworkKey: string; level: number; rarity: RarityDTO; hearts: number };
+  stats: { placesVisited: number; kinsCollected: number; badges: number; rewardsRedeemed: number; checkins: number; neighborhoods: number; friends: number };
   unreadNotifications: number;
   businesses: { id: string; slug: string; name: string; status: string }[];
+}
+
+/** The season that is on right now, the same for everyone. Progress lives in its quests. */
+export interface SeasonDTO {
+  slug: string;
+  name: string;
+  tagline: string;
+  story: string;
+  theme: string;
+  startsAt: string;
+  endsAt: string;
+  kin: { slug: string; name: string; title: string; artworkKey: string; rarity: RarityDTO } | null;
+}
+
+export type PantryDTO = Record<Snack, number>;
+export interface CareDTO {
+  /** 0 to 5, fading by one a day. */
+  hearts: number;
+  fed: number;
+  favourite: Snack;
+  pettedToday: boolean;
+}
+export interface CareResultDTO { care: CareDTO; snacks: PantryDTO; learned: Trick | null }
+
+/** What a friend may see. Never a live location: visits appear the day after, and only if that person shares them. */
+export interface FriendDTO {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  level: number;
+  buddy: { name: string; artworkKey: string } | null;
+  streak: number;
+  /** Different places in the last seven days, or null when they keep that to themselves. */
+  placesThisWeek: number | null;
+  last: { place: { name: string; slug: string }; day: string } | null;
+  /** They already got today's snack from you. */
+  snackSent: boolean;
+}
+export interface PersonDTO { id: string; username: string; displayName: string; avatarUrl: string | null }
+export interface FriendsDTO {
+  me: { placesThisWeek: number };
+  friends: FriendDTO[];
+  incoming: PersonDTO[];
+  outgoing: PersonDTO[];
+  together: { xp: number; minutes: number };
 }

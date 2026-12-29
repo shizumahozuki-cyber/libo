@@ -86,6 +86,8 @@ enum XPSource {
   CAMPAIGN
   BADGE
   ADMIN_ADJUSTMENT
+  TOGETHER
+  KIN_CARE
 }
 
 enum QuestType {
@@ -158,7 +160,7 @@ enum ReportTarget {
 
 enum ProfileVisibility {
   PUBLIC
-  FOLLOWERS
+  FRIENDS
   PRIVATE
 }
 
@@ -197,32 +199,35 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  profile         Profile?
-  sessions        Session[]
-  authTokens      AuthToken[]
-  oauthAccounts   OAuthAccount[]
-  activeKin       UserKin?            @relation("ActiveKin", fields: [activeKinId], references: [id], onDelete: SetNull)
-  kins            UserKin[]           @relation("OwnedKins")
-  checkIns        CheckIn[]
-  xpTransactions  XPTransaction[]
-  questProgress   QuestProgress[]
-  userRewards     UserReward[]
-  redemptions     RewardRedemption[]  @relation("RedemptionUser")
-  verifiedRedemptions RewardRedemption[] @relation("RedemptionVerifier")
-  rewardLedger    RewardLedgerEntry[]
-  badges          UserBadge[]
-  streak          Streak?
-  staffOf         BusinessStaff[]
-  ownedBusinesses Business[]          @relation("BusinessOwner")
-  reviews         Review[]
-  following       Follow[]            @relation("Follower")
-  followers       Follow[]            @relation("Following")
-  notifications   Notification[]
-  collections     Collection[]
+  profile             Profile?
+  sessions            Session[]
+  authTokens          AuthToken[]
+  oauthAccounts       OAuthAccount[]
+  activeKin           UserKin?             @relation("ActiveKin", fields: [activeKinId], references: [id], onDelete: SetNull)
+  kins                UserKin[]            @relation("OwnedKins")
+  checkIns            CheckIn[]
+  xpTransactions      XPTransaction[]
+  questProgress       QuestProgress[]
+  userRewards         UserReward[]
+  redemptions         RewardRedemption[]   @relation("RedemptionUser")
+  verifiedRedemptions RewardRedemption[]   @relation("RedemptionVerifier")
+  rewardLedger        RewardLedgerEntry[]
+  badges              UserBadge[]
+  streak              Streak?
+  staffOf             BusinessStaff[]
+  ownedBusinesses     Business[]           @relation("BusinessOwner")
+  reviews             Review[]
+  friendsA            Friendship[]         @relation("FriendA")
+  friendsB            Friendship[]         @relation("FriendB")
+  snacks              UserSnack[]
+  snacksSent          SnackGift[]          @relation("SnacksSent")
+  snacksReceived      SnackGift[]          @relation("SnacksReceived")
+  notifications       Notification[]
+  collections         Collection[]
   eventParticipations EventParticipation[]
-  reports         Report[]            @relation("Reporter")
-  auditLogs       AuditLog[]
-  kinCycles       KinCycleRecord[]
+  reports             Report[]             @relation("Reporter")
+  auditLogs           AuditLog[]
+  kinCycles           KinCycleRecord[]
 
   @@index([totalXp])
 }
@@ -304,15 +309,15 @@ model DevMail {
 // ───────────────────────────── Geography ─────────────────────────────
 
 model City {
-  id            String         @id @default(cuid())
-  slug          String         @unique
-  name          String
-  country       String         @default("PH")
-  lat           Float
-  lng           Float
+  id           String   @id @default(cuid())
+  slug         String   @unique
+  name         String
+  country      String   @default("PH")
+  lat          Float
+  lng          Float
   // Number of places for a "complete" passport. Null = count of verified businesses.
-  passportGoal  Int?
-  createdAt     DateTime       @default(now())
+  passportGoal Int?
+  createdAt    DateTime @default(now())
 
   neighborhoods Neighborhood[]
   businesses    Business[]
@@ -321,12 +326,12 @@ model City {
 }
 
 model Neighborhood {
-  id         String     @id @default(cuid())
-  cityId     String
-  slug       String
-  name       String
-  lat        Float
-  lng        Float
+  id     String @id @default(cuid())
+  cityId String
+  slug   String
+  name   String
+  lat    Float
+  lng    Float
 
   city       City       @relation(fields: [cityId], references: [id], onDelete: Cascade)
   businesses Business[]
@@ -335,12 +340,12 @@ model Neighborhood {
 }
 
 model Category {
-  id         String     @id @default(cuid())
-  slug       String     @unique
-  name       String
-  icon       String
-  color      String
-  sortOrder  Int        @default(0)
+  id        String @id @default(cuid())
+  slug      String @unique
+  name      String
+  icon      String
+  color     String
+  sortOrder Int    @default(0)
 
   businesses Business[]
   kinSpecies KinSpecies[]
@@ -369,7 +374,9 @@ model Business {
   tags           String[]
   priceLevel     Int            @default(2)
   // What a customer usually spends per visit, in centavos. Private to the owner; used for the reward cost helper.
-  avgSpendCents   Int?
+  avgSpendCents  Int?
+  // Whether visits here count for the current season. Owners can switch it off.
+  joinsSeason    Boolean        @default(true)
   // HMAC secret for rotating in-store check-in codes. Never sent to consumers.
   checkinSecret  String
   proofDocUrl    String?
@@ -379,24 +386,24 @@ model Business {
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
-  owner        User               @relation("BusinessOwner", fields: [ownerId], references: [id])
-  category     Category           @relation(fields: [categoryId], references: [id])
-  city         City               @relation(fields: [cityId], references: [id])
-  neighborhood Neighborhood?      @relation(fields: [neighborhoodId], references: [id])
-  locations    BusinessLocation[]
-  staff        BusinessStaff[]
-  media        BusinessMedia[]
-  hours        BusinessHours[]
-  menuItems    MenuItem[]
-  kinSpecies   KinSpecies[]
-  rewards      Reward[]
-  quests       Quest[]
-  events       Event[]
-  reviews      Review[]
-  checkIns     CheckIn[]
-  campaigns    Campaign[]
+  owner           User               @relation("BusinessOwner", fields: [ownerId], references: [id])
+  category        Category           @relation(fields: [categoryId], references: [id])
+  city            City               @relation(fields: [cityId], references: [id])
+  neighborhood    Neighborhood?      @relation(fields: [neighborhoodId], references: [id])
+  locations       BusinessLocation[]
+  staff           BusinessStaff[]
+  media           BusinessMedia[]
+  hours           BusinessHours[]
+  menuItems       MenuItem[]
+  kinSpecies      KinSpecies[]
+  rewards         Reward[]
+  quests          Quest[]
+  events          Event[]
+  reviews         Review[]
+  checkIns        CheckIn[]
+  campaigns       Campaign[]
   collectionItems CollectionItem[]
-  redemptions  RewardRedemption[]
+  redemptions     RewardRedemption[]
 
   @@index([status, cityId])
   @@index([categoryId])
@@ -451,7 +458,7 @@ model BusinessMedia {
 }
 
 model BusinessHours {
-  id         String  @id @default(cuid())
+  id         String @id @default(cuid())
   businessId String
   // 0 = Sunday … 6 = Saturday
   dayOfWeek  Int
@@ -495,41 +502,44 @@ model Review {
 // ───────────────────────────── Kins ─────────────────────────────
 
 model KinSpecies {
-  id          String   @id @default(cuid())
-  slug        String   @unique
-  name        String
-  title       String
-  rarity      Rarity   @default(COMMON)
-  categoryId  String?
-  businessId  String?
-  personality String
-  lore        String
+  id             String    @id @default(cuid())
+  slug           String    @unique
+  name           String
+  title          String
+  rarity         Rarity    @default(COMMON)
+  categoryId     String?
+  businessId     String?
+  personality    String
+  lore           String
   // Ability config, validated by lib/game/kin-abilities schema.
-  ability     Json
-  maxLevel    Int      @default(10)
-  palette     Json     @default("{}")
-  templateKey String?
-  isActive    Boolean  @default(true)
+  ability        Json
+  maxLevel       Int       @default(10)
+  palette        Json      @default("{}")
+  templateKey    String?
+  // One of the snacks in lib/game/care.ts. Empty = picked from the slug.
+  favouriteSnack String?
+  isActive       Boolean   @default(true)
   // Limited Kins can only be obtained inside this window.
-  availableFrom DateTime?
-  availableTo   DateTime?
-  createdAt   DateTime @default(now())
+  availableFrom  DateTime?
+  availableTo    DateTime?
+  createdAt      DateTime  @default(now())
 
-  category   Category?        @relation(fields: [categoryId], references: [id])
-  business   Business?        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category   Category?      @relation(fields: [categoryId], references: [id])
+  business   Business?      @relation(fields: [businessId], references: [id], onDelete: Cascade)
   evolutions KinEvolution[]
   userKins   UserKin[]
   rewards    Reward[]
+  seasons    Season[]
   events     Event[]
 }
 
 model KinEvolution {
-  id         String @id @default(cuid())
-  speciesId  String
-  stage      Int
-  name       String
-  minLevel   Int
-  artworkKey String
+  id          String @id @default(cuid())
+  speciesId   String
+  stage       Int
+  name        String
+  minLevel    Int
+  artworkKey  String
   description String
 
   species KinSpecies @relation(fields: [speciesId], references: [id], onDelete: Cascade)
@@ -538,20 +548,27 @@ model KinEvolution {
 }
 
 model UserKin {
-  id            String        @id @default(cuid())
-  userId        String
-  speciesId     String
-  level         Int           @default(1)
-  xp            Int           @default(0)
-  stage         Int           @default(1)
+  id             String        @id @default(cuid())
+  userId         String
+  speciesId      String
+  level          Int           @default(1)
+  xp             Int           @default(0)
+  stage          Int           @default(1)
   // Number of completed journeys (max level → reward → reset).
-  cycle         Int           @default(0)
-  status        UserKinStatus @default(ACTIVE)
-  visits        Int           @default(0)
-  nickname      String?
-  obtainedAt    DateTime      @default(now())
+  cycle          Int           @default(0)
+  status         UserKinStatus @default(ACTIVE)
+  visits         Int           @default(0)
+  nickname       String?
+  obtainedAt     DateTime      @default(now())
   lastInteractAt DateTime?
-  maxedAt       DateTime?
+  maxedAt        DateTime?
+
+  // Care. Hearts fade by one a day, worked out from heartsAt; nothing runs in the background and
+  // nothing bad happens at zero. They never change a Kin's level or how fast it grows.
+  hearts   Int      @default(3)
+  heartsAt DateTime @default(now())
+  fed      Int      @default(0)
+  pettedOn String?
 
   user      User             @relation("OwnedKins", fields: [userId], references: [id], onDelete: Cascade)
   activeFor User?            @relation("ActiveKin")
@@ -580,37 +597,37 @@ model KinCycleRecord {
 // ───────────────────────────── Check-ins & XP ─────────────────────────────
 
 model CheckIn {
-  id           String        @id @default(cuid())
-  userId       String
-  businessId   String
-  locationId   String?
-  userKinId    String?
-  lat          Float?
-  lng          Float?
-  accuracyM    Float?
-  distanceM    Float?
-  method       CheckInMethod
-  status       CheckInStatus
+  id               String        @id @default(cuid())
+  userId           String
+  businessId       String
+  locationId       String?
+  userKinId        String?
+  lat              Float?
+  lng              Float?
+  accuracyM        Float?
+  distanceM        Float?
+  method           CheckInMethod
+  status           CheckInStatus
   // Anti-cheat signals, e.g. ["cooldown", "impossible_travel"].
-  flags        String[]
-  rejectReason String?
-  xpEarned     Int           @default(0)
-  kinXpEarned  Int           @default(0)
+  flags            String[]
+  rejectReason     String?
+  xpEarned         Int           @default(0)
+  kinXpEarned      Int           @default(0)
   clientCapturedAt DateTime?
   // Idempotency key from the client's offline queue so retries never double-award.
   clientRequestId  String?
-  createdAt    DateTime      @default(now())
+  createdAt        DateTime      @default(now())
 
-  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  business Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  location BusinessLocation? @relation(fields: [locationId], references: [id])
-  userKin  UserKin?          @relation(fields: [userKinId], references: [id])
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business       Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  location       BusinessLocation? @relation(fields: [locationId], references: [id])
+  userKin        UserKin?          @relation(fields: [userKinId], references: [id])
   xpTransactions XPTransaction[]
 
+  @@unique([userId, clientRequestId])
   @@index([userId, createdAt])
   @@index([businessId, createdAt])
   @@index([userId, businessId, status])
-  @@unique([userId, clientRequestId])
 }
 
 model XPTransaction {
@@ -641,13 +658,13 @@ model GameConfig {
 }
 
 model Streak {
-  id            String    @id @default(cuid())
-  userId        String    @unique
-  current       Int       @default(0)
-  longest       Int       @default(0)
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  current   Int      @default(0)
+  longest   Int      @default(0)
   // Local (Asia/Manila) date of last qualifying visit, "YYYY-MM-DD".
-  lastDate      String?
-  updatedAt     DateTime  @updatedAt
+  lastDate  String?
+  updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -655,15 +672,15 @@ model Streak {
 // ───────────────────────────── Badges ─────────────────────────────
 
 model Badge {
-  id          String  @id @default(cuid())
-  slug        String  @unique
+  id          String @id @default(cuid())
+  slug        String @unique
   name        String
   description String
   icon        String
-  tier        Int     @default(1)
+  tier        Int    @default(1)
   // Criteria evaluated by lib/game/badges.ts
   criteria    Json
-  xpReward    Int     @default(0)
+  xpReward    Int    @default(0)
 
   userBadges UserBadge[]
 }
@@ -694,6 +711,7 @@ model Quest {
   reward       Json
   businessId   String?
   cityId       String?
+  seasonId     String?
   startsAt     DateTime?
   endsAt       DateTime?
   isActive     Boolean   @default(true)
@@ -702,6 +720,7 @@ model Quest {
 
   business Business?       @relation(fields: [businessId], references: [id], onDelete: Cascade)
   city     City?           @relation(fields: [cityId], references: [id])
+  season   Season?         @relation(fields: [seasonId], references: [id], onDelete: SetNull)
   progress QuestProgress[]
   events   Event[]
 }
@@ -728,31 +747,31 @@ model QuestProgress {
 // ───────────────────────────── Rewards ─────────────────────────────
 
 model Reward {
-  id              String    @id @default(cuid())
-  businessId      String?
-  campaignId      String?
-  kinSpeciesId    String?
-  title           String
-  description     String
-  imageUrl        String?
+  id            String    @id @default(cuid())
+  businessId    String?
+  campaignId    String?
+  kinSpeciesId  String?
+  title         String
+  description   String
+  imageUrl      String?
   // Requirement object, validated by lib/game/eligibility.ts
-  requirement     Json
-  terms           String
+  requirement   Json
+  terms         String
   // What one costs the business to make, in centavos. Private to the owner; only used to add up "what you gave".
-  costCents       Int?
+  costCents     Int?
   // Total units available. Null = unlimited.
-  inventory       Int?
-  redeemedCount   Int       @default(0)
+  inventory     Int?
+  redeemedCount Int       @default(0)
   // Max redemptions per user (per Kin cycle for kin_level rewards).
-  perUserLimit    Int       @default(1)
+  perUserLimit  Int       @default(1)
   // Days an unlocked reward stays redeemable. Null = until reward expiry.
-  validityDays    Int?      @default(30)
+  validityDays  Int?      @default(30)
   // Kin-max rewards reset the Kin to level 1 when redeemed.
-  resetsKin       Boolean   @default(false)
-  startsAt        DateTime?
-  expiresAt       DateTime?
-  isActive        Boolean   @default(true)
-  createdAt       DateTime  @default(now())
+  resetsKin     Boolean   @default(false)
+  startsAt      DateTime?
+  expiresAt     DateTime?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
 
   business    Business?           @relation(fields: [businessId], references: [id], onDelete: Cascade)
   campaign    Campaign?           @relation(fields: [campaignId], references: [id])
@@ -831,7 +850,7 @@ model RewardLedgerEntry {
 // ───────────────────────────── Events & campaigns ─────────────────────────────
 
 model Event {
-  id           String    @id @default(cuid())
+  id           String   @id @default(cuid())
   businessId   String?
   name         String
   description  String
@@ -845,8 +864,8 @@ model Event {
   rewardId     String?
   kinSpeciesId String?
   questId      String?
-  isActive     Boolean   @default(true)
-  createdAt    DateTime  @default(now())
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
 
   business       Business?            @relation(fields: [businessId], references: [id], onDelete: Cascade)
   reward         Reward?              @relation(fields: [rewardId], references: [id])
@@ -913,16 +932,69 @@ model CollectionItem {
   @@unique([collectionId, businessId])
 }
 
-model Follow {
-  id          String   @id @default(cuid())
-  followerId  String
-  followingId String
-  createdAt   DateTime @default(now())
+/// Two people who both agreed. Stored once per pair: userA always has the smaller id.
+model Friendship {
+  id            String    @id @default(cuid())
+  userAId       String
+  userBId       String
+  requestedById String
+  // Empty while the other person hasn't answered yet.
+  acceptedAt    DateTime?
+  createdAt     DateTime  @default(now())
 
-  follower  User @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
-  following User @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+  userA User @relation("FriendA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB User @relation("FriendB", fields: [userBId], references: [id], onDelete: Cascade)
 
-  @@unique([followerId, followingId])
+  @@unique([userAId, userBId])
+  @@index([userBId])
+}
+
+/// Snacks for Kins. One comes with every rewarded visit; friends can send them to each other.
+model UserSnack {
+  userId String
+  snack  String
+  count  Int    @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, snack])
+}
+
+model SnackGift {
+  id        String   @id @default(cuid())
+  fromId    String
+  toId      String
+  snack     String
+  // Local day, so each friend can be sent one a day.
+  day       String
+  createdAt DateTime @default(now())
+
+  from User @relation("SnacksSent", fields: [fromId], references: [id], onDelete: Cascade)
+  to   User @relation("SnacksReceived", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@unique([fromId, toId, day])
+  @@index([toId, createdAt])
+}
+
+/// A few weeks with their own look, quests and Kin. Places choose whether they join in.
+model Season {
+  id           String   @id @default(cuid())
+  slug         String   @unique
+  name         String
+  tagline      String
+  story        String
+  // Picks the drawing style (features/season).
+  theme        String
+  startsAt     DateTime
+  endsAt       DateTime
+  kinSpeciesId String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  kinSpecies KinSpecies? @relation(fields: [kinSpeciesId], references: [id], onDelete: SetNull)
+  quests     Quest[]
+
+  @@index([startsAt, endsAt])
 }
 
 model Notification {

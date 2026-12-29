@@ -8,10 +8,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Clock, LocateFixed, Printer, Store } from "lucide-react";
 import { useMe, useMeta } from "@/hooks/queries";
 import { useGeolocation } from "@/features/location/useGeolocation";
+import { KinForms, KinPicker } from "@/features/business/KinPicker";
 import { emptyReward, costOf, RewardForm, spendOf, type RewardDraft } from "@/features/business/RewardForm";
 import { useActiveBusiness } from "@/features/business/useActiveBusiness";
 import type { Spot } from "@/features/map/MapPicker";
-import { KinArt } from "@/features/kins/art/KinArt";
 import { CategoryIcon } from "@/components/ui/icons";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -165,12 +165,8 @@ export default function SetUpPlace() {
         {step === "kin" && (
           <>
             <Q ref={top} title={t("Who lives at {place}?", { place: name.trim() })} sub={t("Customers raise this Kin by visiting you. It grows up in three forms.")} />
-            <div className="mt-2 flex items-end justify-center">
-              {[1, 2, 3].map((n) => <motion.div key={`${kinT.key}-${n}`} initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 320, damping: 20, delay: (n - 1) * 0.05 }} className={cn(n === 3 ? "-ml-3 w-44" : n === 2 ? "-ml-2 w-32" : "w-24")}><KinArt artworkKey={`${kinT.art}-${n}`} size={176} className="h-auto w-full" /></motion.div>)}
-            </div>
-            <div className="mt-4 grid grid-cols-5 gap-2">
-              {templates.map((x) => <button type="button" key={x.key} aria-pressed={x.key === kinT.key} aria-label={t(x.label)} onClick={() => { setTemplate(x.key); setKinName(null); }} className={cn("aspect-square rounded-2xl bg-white p-1 ring-inset", x.key === kinT.key ? "ring-[3px] ring-orange" : "shadow-soft")}><KinArt artworkKey={`${x.art}-2`} size={64} className="h-auto w-full" /></button>)}
-            </div>
+            <div className="mt-2"><KinForms art={kinT.art} /></div>
+            <div className="mt-4"><KinPicker templates={templates} value={kinT} onChange={(x) => { setTemplate(x.key); setKinName(null); }} /></div>
             <Field className="mt-6" label={t("Give it a name")} value={kinName ?? kinT.defaultName} maxLength={24} onChange={(e) => setKinName(e.target.value)} />
           </>
         )}
@@ -218,7 +214,7 @@ function Done({ made, name, spot, kin, category, reward }: { made: Made; name: s
   }, []);
   const place: BusinessSummaryDTO = {
     id: made.id, slug: made.slug, name, tagline: null, category: category ?? { slug: "coffee", name: "Coffee", icon: "coffee", color: "#8A5A3B" }, neighborhood: null, city: "", lat: spot.lat, lng: spot.lng,
-    distanceM: null, rating: null, reviewCount: 0, coverUrl: null, thumbUrl: null, priceLevel: 1, kin: { name: kin.name, rarity: "COMMON", artworkKey: kin.first, slug: made.slug } as BusinessSummaryDTO["kin"], rewardTitle: reward, hasQuest: false, hasEvent: false, isNew: true, isHiddenGem: false, isOpenNow: true, visited: false,
+    distanceM: null, rating: null, reviewCount: 0, coverUrl: null, thumbUrl: null, priceLevel: 1, kin: { name: kin.name, rarity: "COMMON", artworkKey: kin.first, slug: made.slug } as BusinessSummaryDTO["kin"], rewardTitle: reward, hasQuest: false, hasEvent: false, isNew: true, isHiddenGem: false, isOpenNow: true, visited: false, inSeason: false,
   };
   return (
     <div className="mx-auto flex min-h-dvh max-w-lg flex-col">

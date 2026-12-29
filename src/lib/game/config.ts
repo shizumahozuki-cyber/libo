@@ -60,12 +60,23 @@ export const streakConfigSchema = z.object({
   timezone: z.string(),
 });
 
+/** Small thank-yous for playing together and for looking after a Kin. */
+export const playConfigSchema = z.object({
+  /** XP for each friend when they check in at the same place */
+  togetherXp: z.number().int().min(0).max(500),
+  /** how close together in time those check-ins must be */
+  togetherWindowMinutes: z.number().int().min(5).max(240),
+  /** XP on a visit while the buddy has all its hearts, once a day */
+  happyBuddyXp: z.number().int().min(0).max(100),
+});
+
 export const gameConfigSchema = z.object({
   xp: xpConfigSchema,
   levels: levelConfigSchema,
   kin: kinConfigSchema,
   checkin: checkinConfigSchema,
   streak: streakConfigSchema,
+  play: playConfigSchema,
 });
 
 export type XPConfig = z.infer<typeof xpConfigSchema>;
@@ -73,6 +84,7 @@ export type LevelConfig = z.infer<typeof levelConfigSchema>;
 export type KinConfig = z.infer<typeof kinConfigSchema>;
 export type CheckinConfig = z.infer<typeof checkinConfigSchema>;
 export type StreakConfig = z.infer<typeof streakConfigSchema>;
+export type PlayConfig = z.infer<typeof playConfigSchema>;
 export type GameConfig = z.infer<typeof gameConfigSchema>;
 export type GameConfigKey = keyof GameConfig;
 
@@ -107,4 +119,5 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     hiddenGemThreshold: 25,
   },
   streak: { graceDays: 1, timezone: "Asia/Manila" },
+  play: { togetherXp: 40, togetherWindowMinutes: 60, happyBuddyXp: 10 },
 };

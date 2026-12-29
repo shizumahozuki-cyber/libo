@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { KinArt } from "@/features/kins/art/KinArt";
 import { Button } from "@/components/ui/Button";
 import { useT } from "@/i18n";
+import { LangSwitch } from "@/i18n/LangSwitch";
 import { Answers } from "./Answers";
 
 /** The page to open in front of an owner: what LIBO is for them, then their questions, then their own place on the map. */
@@ -12,7 +13,7 @@ export function ForBusiness({ start }: { start: string }) {
   return (
     <main className="mx-auto min-h-dvh max-w-xl pb-32">
       <section className="relative overflow-hidden bg-orange px-5 pb-8 pt-4 text-dark pt-safe sm:rounded-b-sheet">
-        <Link href="/welcome" aria-label={t("Back")} className="mt-3 flex size-12 items-center justify-center rounded-2xl bg-white/90"><ArrowLeft className="size-5" aria-hidden /></Link>
+        <div className="mt-3 flex items-center justify-between"><Link href="/welcome" aria-label={t("Back")} className="flex size-12 items-center justify-center rounded-2xl bg-white/90"><ArrowLeft className="size-5" aria-hidden /></Link><LangSwitch onDark /></div>
         <h1 className="t-display mt-5 max-w-[15ch] text-[2.5rem]">{t("Turn first-timers into regulars")}</h1>
         <p className="mt-3 max-w-[34ch] text-[17px] font-medium leading-snug">{t("A little creature lives at your place. Customers raise it by visiting. When it's grown, they earn a reward from you.")}</p>
         <div className="mt-4 flex items-end justify-center" aria-hidden>

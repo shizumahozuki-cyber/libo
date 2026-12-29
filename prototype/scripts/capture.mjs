@@ -33,6 +33,7 @@ snap.passport = await jade("/api/passport");
 snap.badges = await jade("/api/badges");
 snap.activity = await jade("/api/activity");
 snap.notifications = await jade("/api/notifications");
+snap.friends = await jade("/api/friends");
 snap.leaderboards = {};
 for (const period of ["weekly", "monthly", "all"]) for (const scope of ["global", "city", "friends"]) for (const metric of ["xp", "discoveries"])
   snap.leaderboards[`${period}:${scope}:${metric}`] = await jade(`/api/leaderboards?period=${period}&scope=${scope}&metric=${metric}`);
@@ -54,11 +55,14 @@ const here = { businessId: bid };
 const ids = new Map();
 const person = (id) => (ids.has(id) || ids.set(id, ids.size), ids.get(id));
 const local = (d) => new Date(d.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
-const checkins = await db.checkIn.findMany({ where: { ...here, createdAt: { gte: since } }, orderBy: { createdAt: "asc" }, select: { userId: true, status: true, rejectReason: true, createdAt: true } });
+const checkins = await db.checkIn.findMany({ where: { ...here, createdAt: { gte: since } }, orderBy: { createdAt: "asc" }, select: { userId: true, status: true, rejectReason: true, flags: true, createdAt: true } });
 const verified = checkins.filter((c) => c.status === "VERIFIED");
-const visits = verified.map((c) => ({ u: person(c.userId), at: c.createdAt.toISOString() }));
+// w = came with a friend
+const visits = verified.map((c) => ({ u: person(c.userId), at: c.createdAt.toISOString(), ...(c.flags.includes("together") ? { w: 1 } : {}) }));
 const firsts = await db.checkIn.groupBy({ by: ["userId"], where: { ...here, status: "VERIFIED", userId: { in: [...ids.keys()] } }, _min: { createdAt: true } });
 const jadeId = (await db.user.findUniqueOrThrow({ where: { email: "jade@demo.libo.app" } })).id;
+// Which places already count for a quest, not just how many.
+snap.questProgress = Object.fromEntries((await db.questProgress.findMany({ where: { userId: jadeId } })).map((p) => [`${p.questId}:${p.periodKey}`, p.progress]));
 const seen = {};
 for (const e of await db.analyticsEvent.findMany({ where: { ...here, name: { in: ["map_impression", "business_viewed"] }, createdAt: { gte: since } }, select: { name: true, createdAt: true } })) {
   const d = (seen[local(e.createdAt)] ??= { map: 0, opened: 0 });

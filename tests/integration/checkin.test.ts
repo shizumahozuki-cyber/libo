@@ -111,7 +111,7 @@ describe("check-in flow (server-authoritative)", () => {
     expect(second.ok && second.questsCompleted.map((q) => q.questId)).toContain(w.quest.id);
     const claim = await claimQuest(u.id, w.quest.id, day(1, 13));
     expect(claim.xp).toBe(250);
-    await expect(claimQuest(u.id, w.quest.id, day(1, 14))).rejects.toThrow(/already claimed/i);
+    await expect(claimQuest(u.id, w.quest.id, day(1, 14))).rejects.toMatchObject({ code: "ALREADY_CLAIMED" });
     expect((await db.user.findUniqueOrThrow({ where: { id: u.id } })).totalXp).toBe(await ledgerTotal(u.id));
   });
 

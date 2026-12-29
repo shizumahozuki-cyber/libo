@@ -14,7 +14,12 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
 import { toast } from "@/components/ui/Toast";
 import { timeAgo } from "@/lib/format";
-import { useLang, useT } from "@/i18n";
+import { cn } from "@/lib/cn";
+import { useMeta } from "@/hooks/queries";
+import { useBizMutation } from "@/features/business/useBizMutation";
+import { Kites } from "@/features/season/Kites";
+import { seasonSky } from "@/features/season/SeasonBanner";
+import { useLang, useSay, useT } from "@/i18n";
 
 export default function Home() {
   return <NeedsBusiness>{(b) => <Inner id={b.id} />}</NeedsBusiness>;
@@ -50,8 +55,8 @@ function Inner({ id }: { id: string }) {
         </div>
         {r ? (
           <dl className="mt-3 grid grid-cols-3 gap-2">
-            {([["visits", r.visits], ["new faces", r.newFaces], ["came back", r.cameBack]] as const).map(([label, n]) => (
-              <div key={label} className="flex flex-col-reverse"><dt className="text-sm font-medium text-ink-soft">{t(label)}</dt><dd className="font-display text-4xl font-semibold tabular-nums">{n}</dd></div>
+            {([[t("visits"), r.visits], [t("new faces"), r.newFaces], [t("came back"), r.cameBack]] as const).map(([label, n]) => (
+              <div key={label} className="flex flex-col-reverse"><dt className="text-sm font-medium text-ink-soft">{label}</dt><dd className="font-display text-4xl font-semibold tabular-nums">{n}</dd></div>
             ))}
           </dl>
         ) : <Skeleton className="mt-3 h-16" />}
@@ -81,6 +86,8 @@ function Inner({ id }: { id: string }) {
 
       {b && <Setup b={b} />}
 
+      {b && <SeasonCard b={b} />}
+
       <Card className="p-5">
         <h2 className="t-subheading">{t("Latest rewards used")}</h2>
         {recent.data?.items.length ? (
@@ -91,6 +98,31 @@ function Inner({ id }: { id: string }) {
           </ul>
         ) : <p className="t-body mt-2 text-ink-soft">{t("When you scan the first one, it shows up here.")}</p>}
       </Card>
+    </div>
+  );
+}
+
+/** A season brings people in from other places. Owners are in unless they say no. */
+function SeasonCard({ b }: { b: ManageDTO }) {
+  const t = useT();
+  const say = useSay();
+  const { locale } = useLang();
+  const season = useMeta().data?.season;
+  const join = useBizMutation(b.id, (joinsSeason: boolean) => api(`/api/businesses/${b.id}`, { method: "PATCH", body: { joinsSeason } }), t("Saved"));
+  if (!season?.kin) return null;
+  const until = new Date(season.endsAt).toLocaleDateString(locale, { month: "long", day: "numeric", timeZone: "Asia/Manila" });
+  return (
+    <div className={cn("relative isolate flex items-center gap-2 overflow-hidden rounded-card py-4 pl-5 pr-3 shadow-card", seasonSky)}>
+      <Kites flock="edge" />
+      <div className="min-w-0 flex-1">
+        <h2 className="t-subheading">{t("{season}, until {day}", { season: say(season.name), day: until })}</h2>
+        <p className="mt-1 text-[15px] leading-snug">{t("People looking for {kin} visit places they've never been. Yours can be one of them.", { kin: season.kin.name })}</p>
+        <button type="button" role="switch" aria-checked={b.joinsSeason} disabled={join.isPending} onClick={() => join.mutate(!b.joinsSeason)} className="mt-2 flex min-h-11 items-center gap-2.5 font-semibold">
+          <span className={cn("relative h-7 w-12 rounded-full transition-colors", b.joinsSeason ? "bg-teal" : "bg-ink/25")}><span className={cn("absolute left-1 top-1 size-5 rounded-full bg-white shadow transition-transform", b.joinsSeason && "translate-x-5")} /></span>
+          {b.joinsSeason ? t("Your place joins in") : t("Not joining")}
+        </button>
+      </div>
+      <KinArt artworkKey={season.kin.artworkKey} size={92} className="shrink-0" />
     </div>
   );
 }
@@ -116,15 +148,15 @@ function Status({ b }: { b: ManageDTO }) {
 function Setup({ b }: { b: ManageDTO }) {
   const t = useT();
   const todo = [
-    !b.media.some((x) => x.kind === "COVER") && { href: "/business/profile", icon: Camera, label: "Add a photo of your place" },
-    !b.hours.length && { href: "/business/profile", icon: Clock, label: "Add your opening hours" },
-    !b.kinSpecies.length && { href: "/business/kin", icon: MapPin, label: "Choose your Kin" },
-    { href: "/business/poster", icon: Printer, label: "Print your counter poster" },
+    !b.media.some((x) => x.kind === "COVER") && { href: "/business/profile", icon: Camera, label: t("Add a photo of your place") },
+    !b.hours.length && { href: "/business/profile", icon: Clock, label: t("Add your opening hours") },
+    !b.kinSpecies.length && { href: "/business/kin", icon: MapPin, label: t("Choose your Kin") },
+    { href: "/business/poster", icon: Printer, label: t("Print your counter poster") },
   ].filter((x): x is Exclude<typeof x, false> => Boolean(x));
   return (
     <Card className="px-2 py-3">
       {todo.map(({ href, icon: I, label }) => (
-        <Link key={label} href={href} className="flex min-h-13 items-center gap-3 rounded-2xl px-3 font-semibold"><I className="size-5 text-orange-ink" aria-hidden /><span className="flex-1">{t(label)}</span><ArrowRight className="size-4 text-ink-faint" aria-hidden /></Link>
+        <Link key={label} href={href} className="flex min-h-13 items-center gap-3 rounded-2xl px-3 font-semibold"><I className="size-5 text-orange-ink" aria-hidden /><span className="flex-1">{label}</span><ArrowRight className="size-4 text-ink-faint" aria-hidden /></Link>
       ))}
     </Card>
   );

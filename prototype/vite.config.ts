@@ -43,5 +43,5 @@ export default defineConfig({
     "process.env.NODE_ENV": JSON.stringify("production"),
   },
   server: { fs: { allow: [root] } },
-  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 2000 },
+  build: { target: "es2022", outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 2000 },
 });

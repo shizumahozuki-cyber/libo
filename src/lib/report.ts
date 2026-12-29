@@ -12,7 +12,7 @@ export interface ReportInput {
   /** 0 = this week so far, 1 = last week, … */
   weeksAgo: number;
   /** Verified check-ins here. Must reach back at least to the week before the one reported. */
-  visits: { userId: string; at: Date }[];
+  visits: { userId: string; at: Date; together?: boolean }[];
   /** Each visitor's very first check-in here, ever. */
   firstVisit: Map<string, Date>;
   /** Check-ins LIBO turned down during these weeks. */
@@ -45,6 +45,8 @@ export interface WeekReport {
   people: number;
   newFaces: number;
   cameBack: number;
+  /** Visits by people who came with a LIBO friend. */
+  withFriend: number;
   seenOnMap: number;
   opened: number;
   rewards: { title: string; count: number; costCents: number | null }[];
@@ -118,6 +120,7 @@ export function buildWeekReport(i: ReportInput): WeekReport {
     people: perPerson.size,
     newFaces,
     cameBack,
+    withFriend: visits.filter((v) => v.together).length,
     seenOnMap: i.seen.map,
     opened: i.seen.opened,
     rewards,

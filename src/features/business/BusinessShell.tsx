@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { ArrowLeft, BarChart3, CalendarDays, ChartNoAxesColumn, CircleHelp, Gift, LayoutGrid, Printer, QrCode, ScanLine, ScrollText, Sparkles, Store, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useT } from "@/i18n";
+import { msg, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { useActiveBusiness } from "./useActiveBusiness";
 
@@ -13,21 +13,21 @@ interface Item { href: string; label: string; icon: LucideIcon; about?: string }
 
 /** What an owner opens every day. On a phone these are the bottom bar, with scanning in the middle. */
 const DAILY: Item[] = [
-  { href: "/business", label: "Home", icon: Store },
-  { href: "/business/report", label: "Your week", icon: ChartNoAxesColumn },
-  { href: "/business/redeem", label: "Scan", icon: ScanLine },
-  { href: "/business/rewards", label: "Rewards", icon: Gift },
+  { href: "/business", label: msg("Home"), icon: Store },
+  { href: "/business/report", label: msg("Your week"), icon: ChartNoAxesColumn },
+  { href: "/business/redeem", label: msg("Scan"), icon: ScanLine },
+  { href: "/business/rewards", label: msg("Rewards"), icon: Gift },
 ];
 /** Things set up once and changed now and then. On a phone they live under "More". */
 export const SETUP: Item[] = [
-  { href: "/business/profile", label: "Photos and details", icon: LayoutGrid, about: "Pictures, opening hours, menu and contact" },
-  { href: "/business/kin", label: "Your Kin", icon: Sparkles, about: "The companion customers raise at your place" },
-  { href: "/business/poster", label: "Counter poster", icon: Printer, about: "Print it and put it where people order" },
-  { href: "/business/checkin-code", label: "Check-in code", icon: QrCode, about: "For customers whose phone can't find its location" },
-  { href: "/business/quests", label: "Quests", icon: ScrollText, about: "Small challenges, like visiting three times this month" },
-  { href: "/business/events", label: "Events", icon: CalendarDays, about: "Live music, markets, anything with a date" },
-  { href: "/business/analytics", label: "All numbers", icon: BarChart3, about: "Every count, day by day" },
-  { href: "/business/help", label: "Questions and answers", icon: CircleHelp, about: "Costs, cheating, staff and results" },
+  { href: "/business/profile", label: msg("Photos and details"), icon: LayoutGrid, about: msg("Pictures, opening hours, menu and contact") },
+  { href: "/business/kin", label: msg("Your Kin"), icon: Sparkles, about: msg("The companion customers raise at your place") },
+  { href: "/business/poster", label: msg("Counter poster"), icon: Printer, about: msg("Print it and put it where people order") },
+  { href: "/business/checkin-code", label: msg("Check-in code"), icon: QrCode, about: msg("For customers whose phone can't find its location") },
+  { href: "/business/quests", label: msg("Quests"), icon: ScrollText, about: msg("Small challenges, like visiting three times this month") },
+  { href: "/business/events", label: msg("Events"), icon: CalendarDays, about: msg("Live music, markets, anything with a date") },
+  { href: "/business/analytics", label: msg("All numbers"), icon: BarChart3, about: msg("Every count, day by day") },
+  { href: "/business/help", label: msg("Questions and answers"), icon: CircleHelp, about: msg("Costs, cheating, staff and results") },
 ];
 
 const isOn = (path: string, href: string) => (href === "/business" ? path === href : path.startsWith(href));
@@ -78,7 +78,7 @@ export function BusinessShell({ children }: { children: React.ReactNode }) {
       </div>
       <nav aria-label={t("Business")} className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white pb-safe print:hidden lg:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-5 px-1">
-          {[...DAILY, { href: "/business/more", label: "More", icon: LayoutGrid }].map(({ href, label, icon: I }) => {
+          {[...DAILY, { href: "/business/more", label: t("More"), icon: LayoutGrid }].map(({ href, label, icon: I }) => {
             const on = href === "/business/more" ? inMore : isOn(path, href);
             const main = href === "/business/redeem";
             return (

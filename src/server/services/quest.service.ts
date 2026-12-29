@@ -60,7 +60,7 @@ export async function applyQuestEventInTx(tx: Tx, userId: string, event: QuestEv
 
   if (completed.length)
     await notify(
-      completed.map((c) => ({ userId, type: "QUEST_COMPLETED" as const, title: "Quest complete!", body: `${c.title} — claim your reward.`, href: "/quests" })),
+      completed.map((c) => ({ userId, type: "QUEST_COMPLETED" as const, title: "Quest complete!", body: `${c.title}: your prize is waiting.`, href: "/quests" })),
       tx,
     );
   return { completed, progressed };
@@ -78,14 +78,15 @@ export interface QuestView {
   status: "IN_PROGRESS" | "COMPLETED" | "CLAIMED";
   ratio: number;
   requirements: { label: string; current: number; target: number }[];
-  reward: { xp: number; label: string | null; rewardTitle: string | null; kinName: string | null };
+  reward: { xp: number; label: string | null; rewardTitle: string | null; kinName: string | null; kinArt: string | null };
+  season: string | null;
 }
 
 export async function listQuestsForUser(userId: string, now = new Date()): Promise<QuestView[]> {
   const cfg = await getGameConfig();
   const quests = await db.quest.findMany({
     where: activeQuestWhere(now),
-    include: { business: { select: { id: true, name: true, slug: true } } },
+    include: { business: { select: { id: true, name: true, slug: true } }, season: { select: { slug: true } } },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
   const progress = await db.questProgress.findMany({ where: { userId, questId: { in: quests.map((q) => q.id) } } });
@@ -93,7 +94,7 @@ export async function listQuestsForUser(userId: string, now = new Date()): Promi
   const speciesIds = quests.map((q) => questRewardSchema.safeParse(q.reward)).flatMap((r) => (r.success && r.data.kinSpeciesId ? [r.data.kinSpeciesId] : []));
   const [rewards, species] = await Promise.all([
     db.reward.findMany({ where: { id: { in: rewardIds } }, select: { id: true, title: true } }),
-    db.kinSpecies.findMany({ where: { id: { in: speciesIds } }, select: { id: true, name: true } }),
+    db.kinSpecies.findMany({ where: { id: { in: speciesIds } }, select: { id: true, name: true, evolutions: { orderBy: { stage: "asc" }, take: 1, select: { artworkKey: true } } } }),
   ]);
 
   return quests.flatMap((q) => {
@@ -121,7 +122,9 @@ export async function listQuestsForUser(userId: string, now = new Date()): Promi
           label: reward.data.label ?? null,
           rewardTitle: rewards.find((x) => x.id === reward.data.rewardId)?.title ?? null,
           kinName: species.find((x) => x.id === reward.data.kinSpeciesId)?.name ?? null,
+          kinArt: species.find((x) => x.id === reward.data.kinSpeciesId)?.evolutions[0]?.artworkKey ?? null,
         },
+        season: q.season?.slug ?? null,
       },
     ];
   });
@@ -152,8 +155,8 @@ export async function claimQuest(userId: string, questId: string, now = new Date
     });
     if (flipped.count !== 1) {
       const p = await tx.questProgress.findUnique({ where: { userId_questId_periodKey: { userId, questId, periodKey } } });
-      if (p?.status === "CLAIMED") throw new AppError("ALREADY_CLAIMED", "You've already claimed this quest.", 409);
-      throw new AppError("NOT_COMPLETE", "Finish the quest first — you're getting close!", 409);
+      if (p?.status === "CLAIMED") throw new AppError("ALREADY_CLAIMED", "You already took this quest's prize.", 409);
+      throw new AppError("NOT_COMPLETE", "Finish the quest first. You're getting close!", 409);
     }
 
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
@@ -182,7 +185,7 @@ export async function claimQuest(userId: string, questId: string, now = new Date
         if (!existing) {
           await tx.userKin.create({ data: { userId, speciesId: species.id } });
           kinGranted = species.name;
-          await notify([{ userId, type: "KIN_COLLECTED", title: `${species.name} joined you!`, body: `Quest reward from ${quest.title}.`, href: "/kins" }], tx);
+          await notify([{ userId, type: "KIN_COLLECTED", title: `${species.name} joined you!`, body: `It came with your quest: ${quest.title}.`, href: "/kins" }], tx);
         }
       }
     }

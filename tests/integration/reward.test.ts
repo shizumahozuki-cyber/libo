@@ -44,7 +44,7 @@ describe("Max Kin → Reward → Redemption → Reset", () => {
     expect((await db.reward.findUniqueOrThrow({ where: { id: w.reward.id } })).redeemedCount).toBe(1);
 
     // Same code can't be used twice (a screenshot is worthless).
-    await expect(verifyRedemption(staff, w.business.id, { code: red.code }, new Date(day(2).getTime() + 120_000))).rejects.toThrow(/already redeemed/i);
+    await expect(verifyRedemption(staff, w.business.id, { code: red.code }, new Date(day(2).getTime() + 120_000))).rejects.toMatchObject({ code: "ALREADY_REDEEMED" });
 
     // After the reset, the journey can be completed again and unlocks the reward for cycle 1.
     const again = await maxOut(u.id, w.business.id, 3);
@@ -69,10 +69,10 @@ describe("Max Kin → Reward → Redemption → Reset", () => {
     const ur = await db.userReward.findFirstOrThrow({ where: { userId: u.id } });
     const staff = asSession(w.owner);
     const first = await startRedemption(u.id, ur.id, day(2));
-    await expect(verifyRedemption(staff, w.business.id, { code: first.code }, new Date(day(2).getTime() + 11 * 60_000))).rejects.toThrow(/expired/i);
+    await expect(verifyRedemption(staff, w.business.id, { code: first.code }, new Date(day(2).getTime() + 11 * 60_000))).rejects.toMatchObject({ code: "CODE_EXPIRED" });
     const second = await startRedemption(u.id, ur.id, day(2, 13));
     const third = await startRedemption(u.id, ur.id, day(2, 13));
-    await expect(verifyRedemption(staff, w.business.id, { code: second.code }, day(2, 13))).rejects.toThrow(/no longer valid|couldn't find/i);
+    await expect(verifyRedemption(staff, w.business.id, { code: second.code }, day(2, 13))).rejects.toMatchObject({ code: expect.stringMatching(/^CODE_(INVALID|NOT_FOUND)$/) });
     await expect(verifyRedemption(staff, w.business.id, { code: third.code }, day(2, 13))).resolves.toBeTruthy();
   });
 

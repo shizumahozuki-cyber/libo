@@ -4,6 +4,7 @@
  * none matches a real business there. Landmarks (Rizal Monument, Bagasbas, the ports) are real.
  * Every row created from this file is marked isDemo = true. Never ship to production.
  */
+import type { Snack } from "../../src/lib/game/care";
 import type { KinAbility } from "../../src/lib/game/kin";
 import type { RewardRequirement } from "../../src/lib/game/eligibility";
 import type { QuestRequirement, QuestReward } from "../../src/lib/game/quests";
@@ -218,11 +219,13 @@ export interface DemoKin {
   stages: { name: string; minLevel: number; description: string }[];
   availableFrom?: string;
   availableTo?: string;
+  /** One of the snacks in src/lib/game/care.ts. */
+  snack?: Snack;
 }
 
 export const KINS: DemoKin[] = [
   {
-    key: "bigbrew", name: "Bigbrew", title: "The Coffee Kin", rarity: "COMMON", category: "coffee", business: "moonlight-cafe", art: "bigbrew", templateKey: "brew", maxLevel: 10,
+    key: "bigbrew", name: "Bigbrew", title: "The Coffee Kin", rarity: "COMMON", category: "coffee", business: "moonlight-cafe", art: "bigbrew", templateKey: "brew", maxLevel: 10, snack: "pandesal",
     personality: "A chill coffee companion who always knows the best spots in town.",
     lore: "Legend says Bigbrew was born from the last cup poured at Moonlight Café on a rainy night in Daet. He wears his shades indoors, curls his mustache before every shift, and has never once spilled a drop.",
     ability: { type: "category_xp_bonus", name: "Brew Boost", description: "Earn 20% extra XP at coffee shops (up to +30 per visit).", categories: ["coffee"], percent: 20, maxPerCheckin: 30 },
@@ -233,7 +236,7 @@ export const KINS: DemoKin[] = [
     ],
   },
   {
-    key: "askal", name: "Askal", title: "The Street-Smart Pup", rarity: "COMMON", category: "food", business: "lola-nenas-kitchen", art: "askal", templateKey: "askal", maxLevel: 10,
+    key: "askal", name: "Askal", title: "The Street-Smart Pup", rarity: "COMMON", category: "food", business: "lola-nenas-kitchen", art: "askal", templateKey: "askal", maxLevel: 10, snack: "angko",
     personality: "Loyal, scrappy and nose-first into every new street.",
     lore: "Askal grew up behind Lola Nena's kitchen door, raised on laing scraps and kindness. He knows every eskinita in Vinzons by smell.",
     ability: { type: "category_xp_bonus", name: "Foodie", description: "Earn 20% extra XP at restaurants and food spots (up to +30 per visit).", categories: ["food"], percent: 20, maxPerCheckin: 30 },
@@ -244,7 +247,7 @@ export const KINS: DemoKin[] = [
     ],
   },
   {
-    key: "maya", name: "Maya", title: "The Songbird of the Town", rarity: "COMMON", category: "arts", business: "lakbay-bookshop", art: "maya", templateKey: "maya", maxLevel: 10,
+    key: "maya", name: "Maya", title: "The Songbird of the Town", rarity: "COMMON", category: "arts", business: "lakbay-bookshop", art: "maya", templateKey: "maya", maxLevel: 10, snack: "pili",
     personality: "Cheerful, curious and always first to spot something new.",
     lore: "Maya nests in the top shelf of Lakbay Bookshop, between a poetry anthology and a well-loved atlas. She hums whatever the last reader was thinking.",
     ability: { type: "collector_bonus", name: "Collector", description: "Earn +40 XP whenever you collect a new Kin.", flatXp: 40 },
@@ -255,7 +258,7 @@ export const KINS: DemoKin[] = [
     ],
   },
   {
-    key: "butiki", name: "Butiki", title: "The Night-Owl Gecko", rarity: "UNCOMMON", category: "nightlife", business: "night-owl-bagasbas", art: "butiki", templateKey: "butiki", maxLevel: 10,
+    key: "butiki", name: "Butiki", title: "The Night-Owl Gecko", rarity: "UNCOMMON", category: "nightlife", business: "night-owl-bagasbas", art: "butiki", templateKey: "butiki", maxLevel: 10, snack: "pili",
     personality: "Quick, clever and wide awake when the beach lights come on.",
     lore: "Butiki clicks twice when the DJ drops a good record. Regulars at Night Owl say if he clicks three times, the next round is on the house. (It isn't.)",
     ability: { type: "category_xp_bonus", name: "Night Owl", description: "Earn 20% extra XP at nightlife and entertainment spots.", categories: ["nightlife", "entertainment", "gaming"], percent: 20, maxPerCheckin: 30 },
@@ -266,7 +269,7 @@ export const KINS: DemoKin[] = [
     ],
   },
   {
-    key: "pawikan", name: "Pawikan", title: "The Long-Journey Turtle", rarity: "RARE", category: "fitness", business: "alon-surf-club", art: "pawikan", templateKey: "pawikan", maxLevel: 10,
+    key: "pawikan", name: "Pawikan", title: "The Long-Journey Turtle", rarity: "RARE", category: "fitness", business: "alon-surf-club", art: "pawikan", templateKey: "pawikan", maxLevel: 10, snack: "buko",
     personality: "Patient, calm and in it for the long run.",
     lore: "Pawikan rode the current all the way to Bagasbas to join the sunrise surf class. Slow and steady, she has never missed a morning.",
     ability: { type: "return_bonus", name: "Homecoming", description: "Earn 20% extra XP when you return to places you've visited before.", percent: 20, maxPerCheckin: 25 },
@@ -277,7 +280,7 @@ export const KINS: DemoKin[] = [
     ],
   },
   {
-    key: "butanding", name: "Butanding", title: "The Gentle Giant", rarity: "EPIC", category: "food", business: "mercedes-saturday-market", art: "butanding", maxLevel: 10,
+    key: "butanding", name: "Butanding", title: "The Gentle Giant", rarity: "EPIC", category: "food", business: "mercedes-saturday-market", art: "butanding", maxLevel: 10, snack: "buko",
     personality: "Enormous, gentle and happiest in a crowd.",
     lore: "Butanding came up the coast from Donsol and drifts through the Saturday market like it's warm water, the spots on her back glittering like string lights. Vendors swear sales go up when she's around.",
     ability: { type: "discovery_bonus", name: "Wanderer", description: "Earn 25% extra XP when you discover a brand-new place.", percent: 25, maxPerCheckin: 40 },
@@ -288,7 +291,7 @@ export const KINS: DemoKin[] = [
     ],
   },
   {
-    key: "sarimanok", name: "Sarimanok", title: "The Legendary Bird", rarity: "LEGENDARY", category: "travel", business: "bantayog-heritage-walks", art: "sarimanok", maxLevel: 20,
+    key: "sarimanok", name: "Sarimanok", title: "The Legendary Bird", rarity: "LEGENDARY", category: "travel", business: "bantayog-heritage-walks", art: "sarimanok", maxLevel: 20, snack: "pinya",
     personality: "Proud, radiant and a keeper of old stories.",
     lore: "Said to have flown in from Lanao carrying a fish in its beak and a thousand stories in its feathers, the Sarimanok perches above the oldest Rizal Monument in the country and only shows itself to patient explorers.",
     ability: { type: "discovery_bonus", name: "Storykeeper", description: "Earn 25% extra XP when you discover a new place.", percent: 25, maxPerCheckin: 40 },
@@ -300,9 +303,9 @@ export const KINS: DemoKin[] = [
     ],
   },
   {
-    key: "pilandok", name: "Pilandok", title: "The Clever Mouse-Deer", rarity: "RARE", category: "coffee", art: "pilandok", maxLevel: 10,
+    key: "pilandok", name: "Pilandok", title: "The Clever Mouse-Deer", rarity: "RARE", category: "coffee", art: "pilandok", maxLevel: 10, snack: "pinya",
     personality: "A trickster with a heart of gold and a nose for hidden cafés.",
-    lore: "Nobody adopts Pilandok — Pilandok adopts you, but only after you've proven you know your cafés. Hatches from the Café Hunter quest.",
+    lore: "Nobody adopts Pilandok. Pilandok adopts you, but only after you've proven you know your cafés. Hatches from the Café Hunter quest.",
     ability: { type: "category_xp_bonus", name: "Café Scout", description: "Earn 15% extra XP at coffee shops.", categories: ["coffee"], percent: 15, maxPerCheckin: 20 },
     stages: [
       { name: "Usa Liit", minLevel: 1, description: "Tiny hooves, enormous ears." },
@@ -311,15 +314,26 @@ export const KINS: DemoKin[] = [
     ],
   },
   {
-    key: "parol-maya", name: "Parol Maya", title: "Limited · Christmas 2026", rarity: "LIMITED", category: "lifestyle", art: "maya", maxLevel: 10,
+    key: "parol-maya", name: "Parol Maya", title: "Limited · Christmas 2026", rarity: "LIMITED", category: "lifestyle", art: "maya", maxLevel: 10, snack: "angko",
     availableFrom: "2026-12-01T00:00:00+08:00", availableTo: "2027-01-06T23:59:59+08:00",
     personality: "A festive songbird who glows like a parol.",
     lore: "Appears only during the Filipino Christmas season, from the first parol lit in December until Three Kings. Earn her at the Parol Night Market.",
-    ability: { type: "group_bonus", name: "Simbang Gabi", description: "Earn bonus XP exploring with friends. Activates when group exploration launches.", percent: 15, requiresFeature: "group_checkins" },
+    ability: { type: "group_bonus", name: "Simbang Gabi", description: "Earn 15% more when you and a friend go together.", percent: 15, requiresFeature: "group_checkins" },
     stages: [
       { name: "Parol Sisiw", minLevel: 1, description: "A star-shaped chick wrapped in capiz." },
       { name: "Parol Maya", minLevel: 5, description: "Glows warm gold at dusk." },
       { name: "Noche Buena", minLevel: 10, description: "A whole star lantern in flight." },
+    ],
+  },
+  {
+    key: "simoy", name: "Simoy", title: "The Amihan Kin", rarity: "LIMITED", category: "nature", art: "simoy", maxLevel: 10, snack: "pinya",
+    personality: "Light-hearted, curious and impossible to keep indoors.",
+    lore: "When the amihan arrives, someone at Bagasbas always lets go of a kite. This one never came down. It follows whoever is out exploring.",
+    ability: { type: "discovery_bonus", name: "Tailwind", description: "Earn 15% extra XP at places you've never been.", percent: 15, maxPerCheckin: 25 },
+    stages: [
+      { name: "Munting Saranggola", minLevel: 1, description: "A small paper kite that wriggles when it laughs." },
+      { name: "Habol-Hangin", minLevel: 5, description: "Two tails now, and always a little ahead of you." },
+      { name: "Hari ng Amihan", minLevel: 10, description: "Wide wings, a woven banig pattern and the whole sky to itself." },
     ],
   },
 ];
@@ -362,6 +376,8 @@ export interface DemoQuest {
   sortOrder: number;
   endsInDays?: number;
   startsInDays?: number;
+  /** Slug of the season it belongs to. */
+  season?: string;
 }
 
 export const QUESTS: DemoQuest[] = [
@@ -374,6 +390,10 @@ export const QUESTS: DemoQuest[] = [
   { slug: "daet-explorer", title: "Discover Daet", description: "Visit 4 different places in Daet.", type: "CITY", city: "daet", requirements: [{ type: "visit_city", city: "daet", count: 4 }], reward: { xp: 600 }, sortOrder: 7 },
   { slug: "moonlight-regular", title: "Moonlight Regular", description: "Visit Moonlight Café 3 times.", type: "BUSINESS", business: "moonlight-cafe", requirements: [{ type: "visit_business", businessId: "moonlight-cafe", count: 3, label: "Visit Moonlight Café 3 times" }], reward: { xp: 250 }, sortOrder: 8 },
   { slug: "lola-sunday", title: "Lola's Favourite Apo", description: "Have lunch at Lola Nena's 3 times before the month ends.", type: "BUSINESS", business: "lola-nenas-kitchen", requirements: [{ type: "visit_business", businessId: "lola-nenas-kitchen", count: 3 }], reward: { xp: 300 }, sortOrder: 9, endsInDays: 33 },
+  // The season's own quests. They run for as long as it does.
+  { slug: "amihan-first-breeze", title: "First Breeze", description: "Visit 3 different places while the amihan blows.", type: "SPECIAL", season: "amihan-2027", requirements: [{ type: "visit_in_season", count: 3 }], reward: { xp: 150 }, sortOrder: 20 },
+  { slug: "amihan-kape-weather", title: "Kape Weather", description: "Warm up at 3 different cafés.", type: "SPECIAL", season: "amihan-2027", requirements: [{ type: "visit_category", category: "coffee", count: 3, distinct: true, label: "Visit 3 different cafés" }], reward: { xp: 250 }, sortOrder: 21 },
+  { slug: "amihan-follow-the-wind", title: "Follow the Wind", description: "Visit 10 different places. Simoy joins you at the end.", type: "SPECIAL", season: "amihan-2027", requirements: [{ type: "visit_in_season", count: 10 }], reward: { xp: 500, kinKey: "simoy", label: "Simoy" }, sortOrder: 22 },
   { slug: "parol-night", title: "Parol Night", description: "Attend the Parol Night Market to meet the limited Parol Maya.", type: "EVENT", requirements: [{ type: "attend_event", count: 1 }], reward: { xp: 300, kinKey: "parol-maya", label: "Limited Kin" }, sortOrder: 10, startsInDays: 3, endsInDays: 40 },
 ];
 
@@ -457,6 +477,21 @@ export const MOONLIGHT_CROWD: { name: string; since: number; days: number[]; ski
   { name: "Lito", since: 6, days: [6], last: 4 },
   { name: "Sol", since: 5, days: [5], last: 3 },
 ];
+
+/** Seasons: a few weeks with their own look, quests and Kin. The amihan is kite season and the best surf at Bagasbas. */
+export const SEASONS = [
+  {
+    slug: "amihan-2027", name: "Amihan", tagline: "The cool wind is here. So is Simoy.", theme: "amihan", kin: "simoy",
+    story: "From December to February the amihan cools the mornings, fills the sky with kites and brings good waves to Bagasbas. It's the best time of the year to go out, and to warm up again with a hot cup of kape.",
+    startsAt: "2026-12-01T00:00:00+08:00", endsAt: "2027-02-28T23:59:59+08:00",
+  },
+];
+
+/** Who knows whom. The last one is still waiting for Jade's answer. */
+export const JADES_FRIENDS = ["bea@demo.libo.app", "kat@demo.libo.app", "migs@demo.libo.app"];
+export const JADES_REQUEST = "ria@demo.libo.app";
+/** Regulars who come to Moonlight with a friend: the second one arrives a few minutes after the first. */
+export const MOONLIGHT_PAIRS: Record<string, string> = { Leo: "Ana", Olive: "Carla", Ramil: "Leo", Kim: "Ben", Nico: "Dino", Tess: "Kim", Pia: "Mara" };
 
 export const REVIEWS: { business: string; by: string; rating: number; body: string }[] = [
   { business: "moonlight-cafe", by: "bea@demo.libo.app", rating: 5, body: "The Moonlight Signature is dangerous. Stayed till closing writing my thesis and nobody rushed me." },

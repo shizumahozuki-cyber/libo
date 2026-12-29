@@ -6,8 +6,11 @@ import { CenteredScreen } from "@/components/CenteredScreen";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { api } from "@/lib/api";
+import { useSay, useT } from "@/i18n";
 
 function ResetForm() {
+  const t = useT();
+  const say = useSay();
   const token = useSearchParams().get("token") ?? "";
   const router = useRouter();
   const [password, setPassword] = useState("");
@@ -27,11 +30,11 @@ function ResetForm() {
   };
   return (
     <form onSubmit={submit} className="space-y-4">
-      <h1 className="t-heading">Choose a new password</h1>
-      <Field label="New password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} icon={<Lock className="size-5" />} hint="8+ characters with letters and numbers." />
-      {error && <p role="alert" className="rounded-2xl bg-danger-soft p-3 text-sm font-medium text-danger-ink">{error}</p>}
-      <Button type="submit" size="lg" block loading={loading} disabled={!token}>Save password</Button>
-      {!token && <p className="t-caption">This link is missing its token. Request a new one from the sign-in page.</p>}
+      <h1 className="t-heading">{t("Choose a new password")}</h1>
+      <Field label={t("New password")} type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} icon={<Lock className="size-5" />} hint={t("At least 8 letters and numbers")} />
+      {error && <p role="alert" className="rounded-2xl bg-danger-soft p-3 text-sm font-medium text-danger-ink">{say(error)}</p>}
+      <Button type="submit" size="lg" block loading={loading} disabled={!token}>{t("Save password")}</Button>
+      {!token && <p className="t-caption">{t("This link is incomplete. Ask for a new one from the sign-in page.")}</p>}
     </form>
   );
 }

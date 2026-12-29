@@ -1,6 +1,7 @@
 "use client";
 import { motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/cn";
+import { useT } from "@/i18n";
 
 export function ProgressBar({ value, className, tone = "orange", label, height = 10, animateFrom }: { value: number; className?: string; tone?: "orange" | "teal" | "purple" | "yellow"; label?: string; height?: number; animateFrom?: number }) {
   const reduce = useReducedMotion();
@@ -29,19 +30,20 @@ export function ProgressBar({ value, className, tone = "orange", label, height =
 }
 
 export function XPBar({ level, ratio, xpToNext, title, compact }: { level: number; ratio: number; xpToNext: number; title?: string; compact?: boolean }) {
+  const t = useT();
   return (
     <div className="flex items-center gap-3">
-      <div className="relative flex size-11 shrink-0 items-center justify-center rounded-2xl bg-dark font-display text-lg font-semibold text-yellow shadow-press-dark" aria-label={`Level ${level}`}>
+      <div className="relative flex size-11 shrink-0 items-center justify-center rounded-2xl bg-dark font-display text-lg font-semibold text-yellow shadow-press-dark" aria-label={t("level {n}", { n: level })}>
         {level}
       </div>
       <div className="min-w-0 flex-1">
         {!compact && (
           <div className="mb-1 flex items-baseline justify-between gap-2">
-            <span className="t-badge text-ink-soft">{title ?? "Explorer"}</span>
-            <span className="text-xs font-semibold text-ink-soft">{xpToNext > 0 ? `${xpToNext.toLocaleString()} XP to Lv ${level + 1}` : "Max level"}</span>
+            <span className="text-sm font-semibold">{title ?? t("Explorer")}</span>
+            <span className="text-[13px] font-semibold text-ink-soft">{xpToNext > 0 ? t("{n} XP to level {next}", { n: xpToNext.toLocaleString("en-PH"), next: level + 1 }) : t("Max level")}</span>
           </div>
         )}
-        <ProgressBar value={ratio} label="Explorer level progress" />
+        <ProgressBar value={ratio} label={t("Explorer level progress")} />
       </div>
     </div>
   );

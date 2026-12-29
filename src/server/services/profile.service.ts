@@ -1,10 +1,11 @@
 import "server-only";
 import { z } from "zod";
-import { displayStreak, explorerTitle, levelProgress, localDateKey } from "@/lib/game";
+import { displayStreak, explorerTitle, heartsNow, levelProgress, localDateKey } from "@/lib/game";
 import type { MeDTO } from "@/types/dto";
 import { db } from "../db";
 import { Errors } from "../errors";
 import { getGameConfig } from "./config.service";
+import { friendIds } from "./friend.service";
 import { track } from "../adapters/analytics";
 
 export const CATEGORY_SLUGS = ["coffee", "food", "shopping", "entertainment", "fitness", "travel", "arts", "nature", "nightlife", "family", "gaming", "lifestyle"] as const;
@@ -26,7 +27,7 @@ export const updateProfileSchema = z
     bio: z.string().trim().max(160).nullable().optional(),
     citySlug: z.string().max(40).nullable().optional(),
     interests: z.array(z.enum(CATEGORY_SLUGS)).max(12).optional(),
-    visibility: z.enum(["PUBLIC", "FOLLOWERS", "PRIVATE"]).optional(),
+    visibility: z.enum(["PUBLIC", "FRIENDS", "PRIVATE"]).optional(),
     shareActivity: z.boolean().optional(),
     allowFriendRequests: z.boolean().optional(),
     personalizedRecs: z.boolean().optional(),
@@ -45,7 +46,7 @@ async function cityIdFor(slug: string | null | undefined) {
 
 export async function completeOnboarding(userId: string, input: z.infer<typeof onboardingSchema>) {
   const clash = await db.profile.findFirst({ where: { username: input.username, NOT: { userId } } });
-  if (clash) throw Errors.conflict("That username is taken — try another.");
+  if (clash) throw Errors.conflict("That username is taken. Try another one.");
   const cityId = await cityIdFor(input.citySlug);
   await db.profile.update({
     where: { userId },
@@ -70,15 +71,14 @@ export async function getMe(userId: string): Promise<MeDTO> {
       staffOf: { include: { business: { select: { id: true, slug: true, name: true, status: true } } } },
     },
   });
-  const [placesVisited, kins, badges, redeemed, checkins, hoods, followers, following, unread] = await Promise.all([
+  const [placesVisited, kins, badges, redeemed, checkins, hoods, friends, unread] = await Promise.all([
     db.checkIn.findMany({ where: { userId, status: "VERIFIED" }, distinct: ["businessId"], select: { businessId: true } }).then((r) => r.length),
     db.userKin.count({ where: { userId } }),
     db.userBadge.count({ where: { userId } }),
     db.userReward.count({ where: { userId, status: "REDEEMED" } }),
     db.checkIn.count({ where: { userId, status: "VERIFIED" } }),
     db.checkIn.findMany({ where: { userId, status: "VERIFIED", business: { neighborhoodId: { not: null } } }, distinct: ["businessId"], select: { business: { select: { neighborhoodId: true } } } }).then((r) => new Set(r.map((x) => x.business.neighborhoodId)).size),
-    db.follow.count({ where: { followingId: userId } }),
-    db.follow.count({ where: { followerId: userId } }),
+    friendIds(userId).then((f) => f.length),
     db.notification.count({ where: { userId, readAt: null } }),
   ]);
   const lp = levelProgress(u.totalXp, cfg.levels);
@@ -114,8 +114,8 @@ export async function getMe(userId: string): Promise<MeDTO> {
       current: u.streak ? displayStreak({ current: u.streak.current, longest: u.streak.longest, lastDate: u.streak.lastDate }, today, cfg.streak.graceDays) : 0,
       longest: u.streak?.longest ?? 0,
     },
-    activeKin: ak && akEvo ? { id: ak.id, name: ak.species.name, stageName: akEvo.name, artworkKey: akEvo.artworkKey, level: ak.level, rarity: ak.species.rarity } : null,
-    stats: { placesVisited, kinsCollected: kins, badges, rewardsRedeemed: redeemed, checkins, neighborhoods: hoods, followers, following },
+    activeKin: ak && akEvo ? { id: ak.id, name: ak.species.name, stageName: akEvo.name, artworkKey: akEvo.artworkKey, level: ak.level, rarity: ak.species.rarity, hearts: heartsNow(ak, new Date()) } : null,
+    stats: { placesVisited, kinsCollected: kins, badges, rewardsRedeemed: redeemed, checkins, neighborhoods: hoods, friends },
     unreadNotifications: unread,
     businesses: u.staffOf.map((s) => s.business),
   };

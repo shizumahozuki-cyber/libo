@@ -15,9 +15,13 @@ import {
   localDateKey,
   startOfLocalDay,
   sumXp,
+  heartsNow,
+  MAX_HEARTS,
+  snackFor,
   type CheckinRejectCode,
+  type GameConfig,
 } from "@/lib/game";
-import type { XPSource } from "@prisma/client";
+import type { KinEvolution, KinSpecies, UserKin, XPSource } from "@prisma/client";
 import { db, type Tx } from "../db";
 import { AppError, Errors } from "../errors";
 import { enforceRateLimit } from "../rate-limit";
@@ -29,7 +33,10 @@ import { evaluateBadgesInTx } from "./badge.service";
 import { notify, type NewNotification } from "./notification.service";
 import { audit } from "./audit";
 import { trackMany, type AnalyticsEventName, type AnalyticsPayload } from "../adapters/analytics";
-import type { CheckinSuccess, CheckinResult } from "@/types/checkin";
+import { giveSnack } from "./care.service";
+import { friendIds } from "./friend.service";
+import { currentSeason } from "./season.service";
+import type { CheckinResult, CheckinSuccess, KinGrowth } from "@/types/checkin";
 
 export const checkinInputSchema = z
   .object({
@@ -129,14 +136,16 @@ export async function performCheckin(userId: string, rawInput: CheckinInput, now
       }
 
       // ── Facts about this visit ──
-      const [priorHere, priorCategory, priorToday, verifiedHereCount, user, streakRow, abilityToday] = await Promise.all([
+      const [priorHere, priorCategory, priorToday, verifiedHereCount, user, streakRow, abilityToday, happyToday, season] = await Promise.all([
         tx.checkIn.count({ where: { userId, businessId: business.id, status: "VERIFIED" } }),
         tx.checkIn.count({ where: { userId, status: "VERIFIED", business: { categoryId: business.categoryId } } }),
         tx.checkIn.count({ where: { userId, status: "VERIFIED", xpEarned: { gt: 0 }, createdAt: { gte: dayStart } } }),
         tx.checkIn.count({ where: { businessId: business.id, status: "VERIFIED" } }),
-        tx.user.findUniqueOrThrow({ where: { id: userId }, include: { activeKin: { include: { species: true } } } }),
+        tx.user.findUniqueOrThrow({ where: { id: userId }, include: { activeKin: { include: { species: { include: { evolutions: { orderBy: { stage: "asc" } } } } } } } }),
         tx.streak.findUnique({ where: { userId } }),
         tx.xPTransaction.aggregate({ where: { userId, source: "KIN_ABILITY", createdAt: { gte: dayStart } }, _sum: { amount: true } }),
+        tx.xPTransaction.count({ where: { userId, source: "KIN_CARE", createdAt: { gte: dayStart } } }),
+        currentSeason(now, tx),
       ]);
       const isFirstVisit = priorHere === 0;
       const isHiddenGem = verifiedHereCount < cfg.checkin.hiddenGemThreshold;
@@ -167,67 +176,27 @@ export async function performCheckin(userId: string, rawInput: CheckinInput, now
 
       // ── Kin: collect on first visit, progress on every XP-eligible visit ──
       const species = business.kinSpecies.find((k) => isSpeciesObtainable(k, now)) ?? null;
-      let kinOut: CheckinSuccess["kin"] = null;
+      let kinOut: KinGrowth | null = null;
       let collectedNewKin = false;
       let userKinId: string | null = null;
-      let kinXpGained = 0;
       if (species && species.evolutions.length) {
         let uk = await tx.userKin.findUnique({ where: { userId_speciesId: { userId, speciesId: species.id } } });
         if (!uk) {
-          uk = await tx.userKin.create({ data: { userId, speciesId: species.id, obtainedAt: now } });
+          uk = await tx.userKin.create({ data: { userId, speciesId: species.id, obtainedAt: now, heartsAt: now } });
           collectedNewKin = true;
           notifications.push({ userId, type: "KIN_COLLECTED", title: `You found ${species.name}!`, body: `A new ${species.rarity.toLowerCase()} Kin joined your collection.`, href: `/kins/${uk.id}` });
           analytics.push({ name: "kin_collected", payload: { userId, businessId: business.id, properties: { speciesId: species.id, rarity: species.rarity } } });
         }
         userKinId = uk.id;
-        const stages = species.evolutions.map((e) => ({ stage: e.stage, minLevel: e.minLevel, name: e.name }));
         const gained = decision.xpEligible ? (isFirstVisit ? cfg.kin.xpFirstVisit : cfg.kin.xpPerVisit) : 0;
-        const p = applyKinXp({ xp: uk.xp, level: uk.level, stage: uk.stage }, gained, species.maxLevel, stages, cfg.kin);
-        kinXpGained = p.applied;
-        await tx.userKin.update({
-          where: { id: uk.id },
-          data: {
-            xp: p.xpAfter,
-            level: p.levelAfter,
-            stage: p.stageAfter,
-            visits: decision.xpEligible ? { increment: 1 } : undefined,
-            lastInteractAt: now,
-            ...(p.reachedMax ? { status: "MAXED", maxedAt: now } : {}),
-          },
-        });
-        const evoAfter = species.evolutions.find((e) => e.stage === p.stageAfter) ?? species.evolutions[0]!;
-        const evoBefore = species.evolutions.find((e) => e.stage === p.stageBefore) ?? species.evolutions[0]!;
-        if (p.leveledUp) {
-          notifications.push({ userId, type: "KIN_LEVEL_UP", title: `${species.name} reached level ${p.levelAfter}`, body: p.reachedMax ? "Max level! A reward is waiting." : "Keep visiting to grow your bond.", href: `/kins/${uk.id}` });
-          analytics.push({ name: "kin_level_up", payload: { userId, businessId: business.id, properties: { speciesId: species.id, level: p.levelAfter } } });
-        }
-        if (p.evolved) {
-          notifications.push({ userId, type: "KIN_EVOLVED", title: "Your Kin evolved!", body: `${evoBefore.name} became ${evoAfter.name}.`, href: `/kins/${uk.id}` });
-          analytics.push({ name: "kin_evolved", payload: { userId, businessId: business.id, properties: { speciesId: species.id, stage: p.stageAfter } } });
-        }
-        kinOut = {
-          userKinId: uk.id,
-          speciesName: species.name,
-          speciesSlug: species.slug,
-          rarity: species.rarity,
-          collected: collectedNewKin,
-          xpGained: p.applied,
-          levelBefore: p.levelBefore,
-          levelAfter: p.levelAfter,
-          stageBefore: p.stageBefore,
-          stageAfter: p.stageAfter,
-          stageName: evoAfter.name,
-          artworkKey: evoAfter.artworkKey,
-          previousArtworkKey: evoBefore.artworkKey,
-          evolved: p.evolved,
-          reachedMax: p.reachedMax,
-          maxLevel: species.maxLevel,
-          ratio: kinLevelProgress(p.xpAfter, p.levelAfter, species.maxLevel, cfg.kin).ratio,
-          ratioBefore: collectedNewKin ? 0 : kinLevelProgress(p.xpBefore, p.levelBefore, species.maxLevel, cfg.kin).ratio,
-        };
+        kinOut = await growKin(tx, { userId, uk, species, gained, collected: collectedNewKin, now, cfg, notifications, analytics, businessId: business.id });
         // First Kin ever becomes the active companion automatically.
         if (!user.activeKinId && collectedNewKin) await tx.user.update({ where: { id: userId }, data: { activeKinId: uk.id } });
       }
+      // A buddy without a home of its own (from a quest or a season) grows wherever you take it.
+      let buddyOut: KinGrowth | null = null;
+      if (decision.xpEligible && user.activeKin && user.activeKin.species.businessId === null && user.activeKin.species.evolutions.length)
+        buddyOut = await growKin(tx, { userId, uk: user.activeKin, species: user.activeKin.species, gained: cfg.kin.xpPerVisit, collected: false, now, cfg, notifications, analytics, businessId: business.id });
 
       // ── Active companion ability (bounded by per-check-in and daily caps) ──
       if (decision.xpEligible && user.activeKin) {
@@ -242,6 +211,14 @@ export async function performCheckin(userId: string, rawInput: CheckinInput, now
         }
       }
 
+      // A buddy with all its hearts is good company. Once a day, and only ever a little.
+      if (decision.xpEligible && user.activeKin && cfg.play.happyBuddyXp > 0 && happyToday === 0 && heartsNow(user.activeKin, now) === MAX_HEARTS)
+        awards.push({ source: "KIN_CARE", amount: cfg.play.happyBuddyXp, reason: `${user.activeKin.species.name} is happy` });
+
+      // Every rewarded visit comes with a snack from that kind of place.
+      const snack = decision.xpEligible ? snackFor(business.category.slug) : null;
+      if (snack) await giveSnack(tx, userId, snack);
+
       const xpFromVisit = sumXp(awards);
       const activeEvents = business.events.filter((e) => e.isActive && e.startsAt <= now && e.endsAt >= now);
 
@@ -255,7 +232,7 @@ export async function performCheckin(userId: string, rawInput: CheckinInput, now
           status: "VERIFIED",
           flags,
           xpEarned: xpFromVisit,
-          kinXpEarned: kinXpGained,
+          kinXpEarned: kinOut?.xpGained ?? 0,
         },
       });
       for (const e of activeEvents) {
@@ -267,7 +244,7 @@ export async function performCheckin(userId: string, rawInput: CheckinInput, now
         ? await applyQuestEventInTx(
             tx,
             userId,
-            { kind: "checkin", businessId: business.id, category: business.category.slug, city: business.city.slug, isFirstVisit, isHiddenGem, collectedKin: collectedNewKin, xp: xpFromVisit, eventIds: activeEvents.map((e) => e.id) },
+            { kind: "checkin", businessId: business.id, category: business.category.slug, city: business.city.slug, isFirstVisit, isHiddenGem, collectedKin: collectedNewKin, xp: xpFromVisit, eventIds: activeEvents.map((e) => e.id), inSeason: Boolean(season && business.joinsSeason) },
             now,
             cfg,
           )
@@ -288,9 +265,10 @@ export async function performCheckin(userId: string, rawInput: CheckinInput, now
       }));
       if (ledger.length) await tx.xPTransaction.createMany({ data: ledger });
       const totalGained = sumXp(awards);
-      const totalXp = user.totalXp + totalGained;
+      // Added, not set: a friend's check-in can award XP to this same person at this same moment.
+      const { totalXp } = await tx.user.update({ where: { id: userId }, data: { totalXp: { increment: totalGained } }, select: { totalXp: true } });
       const levelAfter = levelForXp(totalXp, cfg.levels);
-      await tx.user.update({ where: { id: userId }, data: { totalXp, level: levelAfter } });
+      if (levelAfter !== user.level) await tx.user.update({ where: { id: userId }, data: { level: levelAfter } });
       if (levelAfter > user.level) notifications.push({ userId, type: "LEVEL_UP", title: `Level ${levelAfter}!`, body: "You leveled up as an explorer.", href: "/profile" });
       await notify(notifications, tx);
 
@@ -311,6 +289,9 @@ export async function performCheckin(userId: string, rawInput: CheckinInput, now
         xpTotalGained: totalGained,
         user: { totalXp, levelBefore: user.level, levelAfter, ratio: lp.ratio, ratioBefore: levelProgress(user.totalXp, cfg.levels).ratio, xpToNext: lp.xpToNext },
         kin: kinOut,
+        buddy: buddyOut,
+        snack,
+        together: null,
         streak,
         questsCompleted: quests.completed,
         questsProgressed: quests.progressed,
@@ -321,8 +302,99 @@ export async function performCheckin(userId: string, rawInput: CheckinInput, now
     { timeout: 20_000, maxWait: 10_000 },
   );
 
+  if (result.ok && !result.replayed && result.xpEligible) await shareWithFriends(userId, result, now, cfg);
   trackMany(analytics);
   return result;
+}
+
+type AnalyticsList = { name: AnalyticsEventName; payload: AnalyticsPayload }[];
+
+/** Adds bond XP to one Kin and reports what changed, for the celebration and the notices. */
+async function growKin(
+  tx: Tx,
+  o: { userId: string; uk: UserKin; species: KinSpecies & { evolutions: KinEvolution[] }; gained: number; collected: boolean; now: Date; cfg: GameConfig; notifications: NewNotification[]; analytics: AnalyticsList; businessId: string },
+): Promise<KinGrowth> {
+  const { userId, uk, species, now, cfg } = o;
+  const stages = species.evolutions.map((e) => ({ stage: e.stage, minLevel: e.minLevel, name: e.name }));
+  const p = applyKinXp({ xp: uk.xp, level: uk.level, stage: uk.stage }, o.gained, species.maxLevel, stages, cfg.kin);
+  await tx.userKin.update({
+    where: { id: uk.id },
+    data: { xp: p.xpAfter, level: p.levelAfter, stage: p.stageAfter, visits: o.gained > 0 ? { increment: 1 } : undefined, lastInteractAt: now, ...(p.reachedMax ? { status: "MAXED", maxedAt: now } : {}) },
+  });
+  const evoAfter = species.evolutions.find((e) => e.stage === p.stageAfter) ?? species.evolutions[0]!;
+  const evoBefore = species.evolutions.find((e) => e.stage === p.stageBefore) ?? species.evolutions[0]!;
+  if (p.leveledUp) {
+    // Only a Kin with a home has a reward waiting at the top.
+    const body = !p.reachedMax ? "Keep visiting to grow your bond." : species.businessId ? "Max level! A reward is waiting." : "Max level! Fully grown.";
+    o.notifications.push({ userId, type: "KIN_LEVEL_UP", title: `${species.name} reached level ${p.levelAfter}`, body, href: `/kins/${uk.id}` });
+    o.analytics.push({ name: "kin_level_up", payload: { userId, businessId: o.businessId, properties: { speciesId: species.id, level: p.levelAfter } } });
+  }
+  if (p.evolved) {
+    o.notifications.push({ userId, type: "KIN_EVOLVED", title: "Your Kin evolved!", body: `${evoBefore.name} became ${evoAfter.name}.`, href: `/kins/${uk.id}` });
+    o.analytics.push({ name: "kin_evolved", payload: { userId, businessId: o.businessId, properties: { speciesId: species.id, stage: p.stageAfter } } });
+  }
+  return {
+    userKinId: uk.id, speciesName: species.name, speciesSlug: species.slug, rarity: species.rarity, collected: o.collected, xpGained: p.applied,
+    levelBefore: p.levelBefore, levelAfter: p.levelAfter, stageBefore: p.stageBefore, stageAfter: p.stageAfter, stageName: evoAfter.name,
+    artworkKey: evoAfter.artworkKey, previousArtworkKey: evoBefore.artworkKey, evolved: p.evolved, reachedMax: p.reachedMax, maxLevel: species.maxLevel,
+    ratio: kinLevelProgress(p.xpAfter, p.levelAfter, species.maxLevel, cfg.kin).ratio,
+    ratioBefore: o.collected ? 0 : kinLevelProgress(p.xpBefore, p.levelBefore, species.maxLevel, cfg.kin).ratio,
+  };
+}
+
+/**
+ * Friends who check in at the same place within the hour each get a bonus, once a day. It runs after the visit is
+ * saved, so two friends tapping at the same moment still find each other. The "together" mark on a check-in can
+ * only be set once, whichever side gets there first, so nobody is paid twice.
+ */
+async function shareWithFriends(userId: string, result: CheckinSuccess, now: Date, cfg: GameConfig) {
+  if (cfg.play.togetherXp <= 0) return;
+  const friends = await friendIds(userId);
+  if (!friends.length) return;
+  const since = new Date(now.getTime() - cfg.play.togetherWindowMinutes * 60_000);
+  const theirs = await db.checkIn.findMany({
+    where: { userId: { in: friends }, businessId: result.business.id, status: "VERIFIED", xpEarned: { gt: 0 }, createdAt: { gte: since, lte: now } },
+    orderBy: { createdAt: "desc" }, distinct: ["userId"], select: { id: true, userId: true, user: { select: { profile: { select: { displayName: true } } } } },
+  });
+  if (!theirs.length) return;
+  const me = (await db.profile.findUnique({ where: { userId }, select: { displayName: true } }))?.displayName ?? "A friend";
+  const names = theirs.map((c) => c.user.profile?.displayName ?? "a friend");
+  await rewardTogether(userId, result.checkInId, names[0]!, result.business.id, now, cfg);
+  for (const c of theirs) {
+    const xp = await rewardTogether(c.userId, c.id, me, result.business.id, now, cfg);
+    if (xp) await notify([{ userId: c.userId, type: "FRIEND_ACTIVITY", title: `${me} joined you at ${result.business.name}`, body: `You get ${xp} XP for going together.`, href: "/friends" }]);
+  }
+  // Read it back instead of assuming: the other side may have recorded this bonus a moment ago.
+  const [bonus, user] = await Promise.all([
+    db.xPTransaction.findFirst({ where: { checkInId: result.checkInId, userId, source: "TOGETHER" } }),
+    db.user.findUniqueOrThrow({ where: { id: userId }, select: { totalXp: true } }),
+  ]);
+  result.together = { names, xp: bonus?.amount ?? 0 };
+  if (!bonus) return;
+  const lp = levelProgress(user.totalXp, cfg.levels);
+  result.awards.push({ source: bonus.source, amount: bonus.amount, reason: bonus.reason });
+  result.xpTotalGained += bonus.amount;
+  result.user = { ...result.user, totalXp: user.totalXp, levelAfter: lp.level, ratio: lp.ratio, xpToNext: lp.xpToNext };
+}
+
+/** Marks one check-in as "together" and pays its owner, at most once a day. Returns the XP given. */
+async function rewardTogether(userId: string, checkInId: string, friend: string, businessId: string, now: Date, cfg: GameConfig): Promise<number> {
+  return db.$transaction(async (tx) => {
+    const marked = await tx.checkIn.updateMany({ where: { id: checkInId, NOT: { flags: { has: "together" } } }, data: { flags: { push: "together" } } });
+    if (marked.count !== 1) return 0;
+    if (await tx.xPTransaction.count({ where: { userId, source: "TOGETHER", createdAt: { gte: startOfLocalDay(now, cfg.streak.timezone) } } })) return 0;
+    const buddy = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { activeKin: { select: { species: { select: { ability: true } } } } } });
+    const ability = kinAbilitySchema.safeParse(buddy.activeKin?.species.ability);
+    const amount = Math.round(cfg.play.togetherXp * (ability.success && ability.data.type === "group_bonus" ? 1 + ability.data.percent / 100 : 1));
+    await tx.xPTransaction.create({ data: { userId, amount, source: "TOGETHER", reason: `Together with ${friend}`, businessId, checkInId, createdAt: now } });
+    const { totalXp, level } = await tx.user.update({ where: { id: userId }, data: { totalXp: { increment: amount } }, select: { totalXp: true, level: true } });
+    const after = levelForXp(totalXp, cfg.levels);
+    if (after > level) {
+      await tx.user.update({ where: { id: userId }, data: { level: after } });
+      await notify([{ userId, type: "LEVEL_UP", title: `Level ${after}!`, body: "You leveled up as an explorer.", href: "/profile" }], tx);
+    }
+    return amount;
+  });
 }
 
 /** Rebuild a response for an idempotent retry of a check-in that already happened. */
@@ -344,6 +416,9 @@ async function replayResult(tx: Tx, checkInId: string, userId: string): Promise<
     xpTotalGained: c.xpTransactions.reduce((s, t) => s + t.amount, 0),
     user: { totalXp: user.totalXp, levelBefore: user.level, levelAfter: user.level, ratio: lp.ratio, ratioBefore: lp.ratio, xpToNext: lp.xpToNext },
     kin: null,
+    buddy: null,
+    snack: null,
+    together: null,
     streak: { current: 0, advanced: false },
     questsCompleted: [],
     questsProgressed: [],

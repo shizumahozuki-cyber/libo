@@ -27,7 +27,7 @@ function errorResponse(err: unknown) {
     return NextResponse.json<ApiErrorBody>({ error: { code: "CONFLICT", message: "That already exists." } }, { status: 409 });
   }
   console.error("[api] unhandled error", err);
-  return NextResponse.json<ApiErrorBody>({ error: { code: "INTERNAL", message: "Oops — LIBO hit a bump in the road." } }, { status: 500 });
+  return NextResponse.json<ApiErrorBody>({ error: { code: "INTERNAL", message: "Something went wrong on our side. Please try again." } }, { status: 500 });
 }
 
 /** Same-origin check for state-changing requests (defence in depth on top of SameSite cookies). */

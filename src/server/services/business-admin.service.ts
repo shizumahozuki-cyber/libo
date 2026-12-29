@@ -155,6 +155,7 @@ export const updateBusinessSchema = z
     priceLevel: z.number().int().min(1).max(4).optional(),
     avgSpendCents: z.number().int().min(100).max(10_000_000).nullable().optional(),
     hours: z.array(z.object({ dayOfWeek: z.number().int().min(0).max(6), openMin: z.number().int().min(0).max(1440), closeMin: z.number().int().min(1).max(2880) }).refine((h) => h.closeMin > h.openMin, "Closing time must be after opening time")).max(14).optional(),
+    joinsSeason: z.boolean().optional(),
     publish: z.boolean().optional(),
   })
   .strict();
@@ -163,7 +164,7 @@ export async function updateBusiness(user: SessionUser, businessId: string, inpu
   await requireBusinessAccess(user, businessId, "MANAGER");
   const b = await db.business.findUniqueOrThrow({ where: { id: businessId } });
   const { hours, publish, ...fields } = input;
-  if (publish && b.status !== "VERIFIED") throw new AppError("NOT_VERIFIED", "Your business must be verified before it can be published.", 409);
+  if (publish && b.status !== "VERIFIED") throw new AppError("NOT_VERIFIED", "We're still checking your place. You can go live after that.", 409);
   await db.$transaction(async (tx) => {
     await tx.business.update({
       where: { id: businessId },
@@ -215,7 +216,7 @@ export async function setBusinessKin(user: SessionUser, businessId: string, inpu
   return db.$transaction(async (tx) => {
     if (existing) {
       const owners = await tx.userKin.count({ where: { speciesId: existing.id } });
-      if (owners > 0 && existing.templateKey !== t.key) throw new AppError("KIN_LOCKED", "Explorers already collected your Kin, so its type can't change. You can still rename it.", 409);
+      if (owners > 0 && existing.templateKey !== t.key) throw new AppError("KIN_LOCKED", "People are already raising your Kin, so it stays this kind. You can still rename it.", 409);
       await tx.kinEvolution.deleteMany({ where: { speciesId: existing.id } });
       return tx.kinSpecies.update({
         where: { id: existing.id },
@@ -246,7 +247,7 @@ export async function createReward(user: SessionUser, businessId: string, input:
   await requireBusinessAccess(user, businessId, "MANAGER");
   const species = await db.kinSpecies.findFirst({ where: { businessId, isActive: true } });
   const isKinReward = input.requirement.type === "kin_level";
-  if (isKinReward && !species) throw Errors.invalid("Set up your Kin before creating a Kin-level reward.");
+  if (isKinReward && !species) throw Errors.invalid("Choose your Kin first.");
   if (isKinReward && input.requirement.type === "kin_level" && species && input.requirement.level > species.maxLevel)
     throw Errors.invalid(`Your Kin's max level is ${species.maxLevel}.`);
   const r = await db.reward.create({
@@ -415,7 +416,7 @@ export async function getWeekReport(user: SessionUser, businessId: string, weeks
   const r = weekRange(now, tz, weeksAgo);
   const week = { gte: new Date(r.start), lt: new Date(r.until) };
   const [rows, refused, used, seen, hours, species] = await Promise.all([
-    db.checkIn.findMany({ where: { businessId, status: "VERIFIED", createdAt: { gte: new Date(r.weekBefore), lt: new Date(r.until) } }, select: { userId: true, createdAt: true } }),
+    db.checkIn.findMany({ where: { businessId, status: "VERIFIED", createdAt: { gte: new Date(r.weekBefore), lt: new Date(r.until) } }, select: { userId: true, createdAt: true, flags: true } }),
     db.checkIn.findMany({ where: { businessId, status: { in: ["REJECTED", "FLAGGED"] }, createdAt: week }, select: { rejectReason: true, createdAt: true } }),
     db.rewardRedemption.findMany({ where: { businessId, status: "REDEEMED", verifiedAt: week }, select: { verifiedAt: true, reward: { select: { title: true, costCents: true } } } }),
     db.analyticsEvent.groupBy({ by: ["name"], where: { businessId, name: { in: ["map_impression", "business_viewed"] }, createdAt: week }, _count: { _all: true } }),
@@ -428,7 +429,7 @@ export async function getWeekReport(user: SessionUser, businessId: string, weeks
   return {
     report: buildWeekReport({
       now, timeZone: tz, weeksAgo,
-      visits: rows.map((v) => ({ userId: v.userId, at: v.createdAt })),
+      visits: rows.map((v) => ({ userId: v.userId, at: v.createdAt, together: v.flags.includes("together") })),
       firstVisit: new Map(first.map((f) => [f.userId, f._min.createdAt!])),
       refused: refused.map((x) => ({ reason: x.rejectReason, at: x.createdAt })),
       rewardsUsed: used.map((x) => ({ title: x.reward.title, costCents: x.reward.costCents, at: x.verifiedAt! })),

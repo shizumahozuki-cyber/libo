@@ -1,3 +1,4 @@
+import { msg } from "@/i18n/translate";
 import type { KinAbility } from "./game/kin";
 
 /**
@@ -19,7 +20,7 @@ export interface KinTemplate {
 export const KIN_TEMPLATES: KinTemplate[] = [
   {
     key: "brew",
-    label: "Coffee companion",
+    label: msg("Coffee companion"),
     art: "bigbrew",
     categories: ["coffee"],
     defaultName: "Bigbrew",
@@ -33,7 +34,7 @@ export const KIN_TEMPLATES: KinTemplate[] = [
   },
   {
     key: "askal",
-    label: "Street-smart pup",
+    label: msg("Street-smart pup"),
     art: "askal",
     categories: ["food", "lifestyle", "family"],
     defaultName: "Askal",
@@ -47,7 +48,7 @@ export const KIN_TEMPLATES: KinTemplate[] = [
   },
   {
     key: "maya",
-    label: "City songbird",
+    label: msg("City songbird"),
     art: "maya",
     categories: ["arts", "shopping", "lifestyle"],
     defaultName: "Maya",
@@ -61,7 +62,7 @@ export const KIN_TEMPLATES: KinTemplate[] = [
   },
   {
     key: "pawikan",
-    label: "Gentle sea turtle",
+    label: msg("Gentle sea turtle"),
     art: "pawikan",
     categories: ["nature", "travel", "fitness"],
     defaultName: "Pawikan",
@@ -75,7 +76,7 @@ export const KIN_TEMPLATES: KinTemplate[] = [
   },
   {
     key: "butiki",
-    label: "Night-owl gecko",
+    label: msg("Night-owl gecko"),
     art: "butiki",
     categories: ["nightlife", "entertainment", "gaming"],
     defaultName: "Butiki",

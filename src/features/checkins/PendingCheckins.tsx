@@ -8,9 +8,12 @@ import { invalidateGameQueries, submitCheckin } from "./useCheckin";
 import { useCelebration } from "./store";
 import { toast } from "@/components/ui/Toast";
 import { ApiError } from "@/lib/api";
+import { useSay, useT } from "@/i18n";
 
 /** Flushes queued offline check-ins when connectivity returns and shows their honest status. */
 export function PendingCheckins() {
+  const t = useT();
+  const say = useSay();
   const online = useOnline();
   const { pending, remove } = useCheckinQueue();
   const qc = useQueryClient();
@@ -28,22 +31,22 @@ export function PendingCheckins() {
           if (res.ok) {
             show(res);
             invalidateGameQueries(qc);
-          } else toast.error(`${p.businessName}: ${res.message}`);
+          } else toast.error(`${p.businessName}: ${say(res.message)}`);
         } catch (e) {
           if (e instanceof ApiError && e.code === "NETWORK") break;
           remove(p.clientRequestId);
-          toast.error(`${p.businessName}: ${(e as Error).message}`);
+          toast.error(`${p.businessName}: ${say((e as Error).message)}`);
         }
       }
       busy.current = false;
     })();
-  }, [online, pending, remove, qc, show]);
+  }, [online, pending, remove, qc, show, say]);
 
   if (!pending.length) return null;
   return (
     <div role="status" className="sticky top-0 z-30 mx-auto flex max-w-md items-center gap-2 rounded-b-2xl bg-yellow-soft px-4 py-2 text-sm font-semibold text-[#7a5200] shadow-soft">
       <Loader2 className="size-4 animate-spin" aria-hidden />
-      Pending verification: {pending.map((p) => p.businessName).join(", ")}
+      {t("Waiting for a connection: {places}", { places: pending.map((p) => p.businessName).join(", ") })}
     </div>
   );
 }

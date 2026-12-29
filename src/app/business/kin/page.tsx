@@ -1,60 +1,54 @@
 "use client";
 import { useState } from "react";
+import { Lock } from "lucide-react";
 import { NeedsBusiness } from "@/features/business/BusinessShell";
+import { KinForms, KinPicker } from "@/features/business/KinPicker";
 import { useManage } from "@/features/business/useManage";
 import { useBizMutation, api } from "@/features/business/useBizMutation";
 import type { ManageDTO } from "@/features/business/types";
-import { KIN_TEMPLATES } from "@/lib/kin-templates";
-import { KinArt } from "@/features/kins/art/KinArt";
-import { Card, SectionHeader } from "@/components/ui/Card";
+import { Card } from "@/components/ui/Card";
 import { Field, TextArea } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
-import { RarityBadge } from "@/components/ui/Badge";
 import { Skeleton } from "@/components/ui/Skeleton";
-import type { RarityDTO } from "@/types/dto";
-import { cn } from "@/lib/cn";
+import { KIN_TEMPLATES } from "@/lib/kin-templates";
+import { useT } from "@/i18n";
 
-export default function KinPage() {
+export default function KinAdmin() {
   return <NeedsBusiness>{(b) => <Loader id={b.id} />}</NeedsBusiness>;
 }
 function Loader({ id }: { id: string }) {
   const m = useManage(id);
-  return m.data ? <Editor b={m.data} /> : <Skeleton className="h-96" />;
+  return m.data ? <Editor key={id} b={m.data} /> : <Skeleton className="h-96" />;
 }
 
-/** MVP Kin creator: pick a pre-balanced template and personalise it. Rarity is set by LIBO. */
+/** The Kin at this place. Owners choose from balanced kinds and make it theirs; LIBO sets the rarity. */
 function Editor({ b }: { b: ManageDTO }) {
-  const current = b.kinSpecies[0];
-  const [key, setKey] = useState(current?.templateKey ?? "brew");
-  const t = KIN_TEMPLATES.find((x) => x.key === key) ?? KIN_TEMPLATES[0]!;
-  const [name, setName] = useState(current?.name ?? t.defaultName);
-  const [personality, setPersonality] = useState(current?.personality ?? t.personality);
-  const [lore, setLore] = useState(current?.lore ?? `Lives at ${b.name} and greets every explorer who walks in.`);
-  const locked = Boolean(current && current._count.userKins > 0);
-  const save = useBizMutation(b.id, () => api(`/api/businesses/${b.id}/kin`, { method: "PUT", body: { templateKey: key, name, personality, lore } }), "Kin saved");
+  const t = useT();
+  const mine = b.kinSpecies[0];
+  const templates = [...KIN_TEMPLATES].sort((x, y) => Number(y.categories.includes(b.category.slug)) - Number(x.categories.includes(b.category.slug)));
+  const [kind, setKind] = useState(templates.find((x) => x.key === mine?.templateKey) ?? templates[0]!);
+  const [name, setName] = useState(mine?.name ?? kind.defaultName);
+  const [personality, setPersonality] = useState(mine?.personality ?? kind.personality);
+  const [lore, setLore] = useState(mine?.lore ?? `Lives at ${b.name} and greets every explorer who walks in.`);
+  const raising = mine?._count.userKins ?? 0;
+  const save = useBizMutation(b.id, () => api(`/api/businesses/${b.id}/kin`, { method: "PUT", body: { templateKey: kind.key, name: name.trim(), personality: personality.trim(), lore: lore.trim() } }), t("Saved"));
+  const art = mine && mine.templateKey === kind.key ? mine.evolutions[0]?.artworkKey.replace(/-\d+$/, "") ?? kind.art : kind.art;
+  const stages = mine && mine.templateKey === kind.key ? mine.evolutions : kind.stages;
   return (
-    <div className="space-y-6">
-      <div><h1 className="t-display">Your Kin</h1><p className="t-body text-ink-soft">The collectible companion explorers meet at {b.name}.</p></div>
-      {current && <Card className="flex items-center gap-4 p-4"><KinArt artworkKey={current.evolutions.at(-1)?.artworkKey ?? "bigbrew-1"} size={90} /><div><p className="font-display text-xl font-semibold">{current.name}</p><RarityBadge rarity={current.rarity as RarityDTO} /><p className="t-caption mt-1">{current._count.userKins} explorers collected · max level {current.maxLevel}</p></div></Card>}
-      <Card className="p-5">
-        <SectionHeader title="Template" subtitle={locked ? "Locked: explorers already collected your Kin. You can still rename it." : "Each template has balanced abilities and three evolution stages."} />
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {KIN_TEMPLATES.map((x) => (
-            <button key={x.key} disabled={locked && x.key !== current?.templateKey} aria-pressed={key === x.key} onClick={() => { setKey(x.key); if (!current) { setName(x.defaultName); setPersonality(x.personality); } }} className={cn("rounded-2xl border-2 bg-white p-2 text-center disabled:opacity-40", key === x.key ? "border-orange bg-orange-soft" : "border-line")}>
-              <KinArt artworkKey={`${x.art}-2`} size={80} className="mx-auto" />
-              <p className="text-sm font-semibold">{x.label}</p>
-            </button>
-          ))}
-        </div>
-        <div className="mt-4 rounded-2xl bg-cream p-3"><p className="font-semibold">{t.ability.name}</p><p className="t-caption">{t.ability.description}</p></div>
-        <div className="mt-4 flex gap-2 overflow-x-auto">{t.stages.map((s, i) => <div key={s.name} className="min-w-28 flex-1 rounded-2xl bg-cream p-2 text-center"><KinArt artworkKey={`${t.art}-${i + 1}`} size={64} className="mx-auto" /><p className="text-xs font-semibold">{s.name}</p><p className="text-[11px] text-ink-soft">Lv {s.minLevel}</p></div>)}</div>
-      </Card>
-      <Card className="space-y-4 p-5">
-        <Field label="Kin name" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} />
-        <TextArea label="Personality" value={personality} maxLength={200} onChange={(e) => setPersonality(e.target.value)} />
-        <TextArea label="Lore" value={lore} maxLength={500} onChange={(e) => setLore(e.target.value)} />
-        <p className="t-caption">Custom artwork and ability tuning are on the roadmap. Rarity is assigned by LIBO campaigns.</p>
-        <Button onClick={() => save.mutate(undefined)} loading={save.isPending}>{current ? "Save Kin" : "Create Kin"}</Button>
+    <div className="mx-auto max-w-xl">
+      <h1 className="t-display">{t("Your Kin")}</h1>
+      <p className="t-body mt-1 text-ink-soft">{t("Customers raise it by visiting you. Each visit helps it grow.")}</p>
+      <div className="mt-6"><KinForms art={art} stages={stages} /></div>
+      {raising > 0 ? (
+        <p className="mt-5 flex items-start gap-2 rounded-2xl bg-white p-4 text-[15px] shadow-soft"><Lock className="mt-0.5 size-5 shrink-0 text-ink-soft" aria-hidden /> <span>{t(raising === 1 ? "{n} person is raising it, so it stays this kind. You can still change its name and story." : "{n} people are raising it, so it stays this kind. You can still change its name and story.", { n: raising })}</span></p>
+      ) : (
+        <div className="mt-5"><KinPicker templates={templates} value={kind} onChange={(x) => { setKind(x); if (name === kind.defaultName) setName(x.defaultName); if (personality === kind.personality) setPersonality(x.personality); }} /></div>
+      )}
+      <Card className="mt-5 space-y-5 p-5">
+        <Field label={t("Name")} value={name} maxLength={24} onChange={(e) => setName(e.target.value)} />
+        <TextArea label={t("What is it like?")} rows={2} value={personality} maxLength={200} onChange={(e) => setPersonality(e.target.value)} />
+        <TextArea label={t("Its story")} rows={3} value={lore} maxLength={500} onChange={(e) => setLore(e.target.value)} />
+        <Button size="lg" block onClick={() => save.mutate(undefined)} loading={save.isPending} disabled={name.trim().length < 2 || personality.trim().length < 10 || lore.trim().length < 10}>{mine ? t("Save changes") : t("Welcome {kin}", { kin: name.trim() })}</Button>
       </Card>
     </div>
   );

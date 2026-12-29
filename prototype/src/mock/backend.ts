@@ -22,7 +22,10 @@ import {
   displayStreak,
   evaluateCheckin,
   explorerTitle,
+  favouriteOf,
+  feed,
   haversineM,
+  heartsNow,
   isBadgeEarned,
   isOpenAt,
   isSpeciesObtainable,
@@ -31,29 +34,35 @@ import {
   levelProgress,
   localDateKey,
   localDayOfWeek,
+  MAX_HEARTS,
   meetsRequirement,
   periodKeyFor,
+  pet,
   questRatio,
   requirementProgress,
   requirementTarget,
+  SNACK_LIMIT,
+  snackFor,
   startOfLocalDay,
   sumXp,
+  trickLearned,
   RARITY_ORDER,
   type ExplorerStats,
   type QuestEvent,
   type QuestTypeName,
   type RarityName,
   type RewardRequirement,
+  type Snack,
 } from "@/lib/game";
 import { BADGES, type DemoKin } from "../../../prisma/seed-data/content";
 import { visitsToKinLevel } from "@/lib/game/kin";
 import { getTemplate } from "@/lib/kin-templates";
 import type { MetaDTO } from "@/hooks/queries";
 import type { ManageDTO } from "@/features/business/types";
-import type { BusinessDetailDTO, BusinessSummaryDTO, KinSpeciesDTO, MeDTO, RewardDTO } from "@/types/dto";
-import type { CheckinResult, CheckinSuccess } from "@/types/checkin";
+import type { BusinessDetailDTO, BusinessSummaryDTO, CareDTO, FriendDTO, KinSpeciesDTO, MeDTO, PersonDTO, RewardDTO } from "@/types/dto";
+import type { CheckinResult, KinGrowth } from "@/types/checkin";
 import {
-  allPlaces, allSpecies, bizById, bizBySlug, currentExplorer, getWorld, kinDef, kinDefForBusiness, manageOf, newExplorer, questDefs, rewardDefs, rewardIsLive, save, snap, speciesDTO, uid,
+  MOONLIGHT_SLUG, allPlaces, allSpecies, bizById, bizBySlug, currentExplorer, getWorld, kinDef, kinDefForBusiness, manageOf, newExplorer, questDefs, rewardDefs, rewardIsLive, save, snap, speciesDTO, uid,
   type Ent, type Explorer, type KinState, type Notif,
 } from "./state";
 import { weekReport } from "./report";
@@ -90,10 +99,21 @@ function summary(b: BusinessSummaryDTO, x: Explorer | null, o: { lat: number; ln
     ...b,
     visited: visitedIds(x).has(b.id),
     distanceM: o ? Math.round(haversineM(o, b)) : null,
+    inSeason: Boolean(currentSeason() && (manageOf(b.id)?.joinsSeason ?? b.inSeason)),
     isOpenNow: detail?.hours.length ? isOpenAt(detail.hours, new Date(), TZ) : b.isOpenNow,
     ...ownerChanges(b),
   };
 }
+
+const currentSeason = () => {
+  const s = (snap.meta as MetaDTO).season;
+  return s && s.startsAt <= nowIso() && nowIso() <= s.endsAt ? s : null;
+};
+const today = () => localDateKey(new Date(), TZ);
+const careState = (k: KinState) => ({ hearts: k.hearts, heartsAt: new Date(k.heartsAt), fed: k.fed, pettedOn: k.pettedOn });
+const favourite = (slug: string) => favouriteOf({ slug, favouriteSnack: kinDef(slug).snack });
+const careDTO = (k: KinState): CareDTO => ({ hearts: heartsNow(careState(k), new Date()), fed: k.fed, favourite: favourite(k.slug), pettedToday: k.pettedOn === today() });
+const newKin = (slug: string): KinState => ({ id: uid(), slug, level: 1, xp: 0, stage: 1, cycle: 0, status: "ACTIVE", visits: 0, obtainedAt: nowIso(), hearts: 3, heartsAt: nowIso(), fed: 0, pettedOn: null });
 
 /** A place's card follows its owner: new name, new photo, reward added or paused. */
 function ownerChanges(b: BusinessSummaryDTO): Partial<BusinessSummaryDTO> {
@@ -171,18 +191,18 @@ function unlockRewards(x: Explorer, bizSlug?: string) {
     const ent: Ent = { id: uid(), rewardId: dto.id, status: "UNLOCKED", cycle, unlockedAt: nowIso(), expiresAt: def.validityDays ? new Date(Date.now() + def.validityDays * 86_400_000).toISOString() : null, redeemedAt: null };
     x.ents.push(ent);
     unlocked.push({ userRewardId: ent.id, rewardId: dto.id, title: dto.title, businessName: dto.business?.name ?? null });
-    notify(x, { type: "REWARD_UNLOCKED", title: "Reward unlocked!", body: `${dto.title} at ${dto.business?.name}`, href: "/rewards" });
+    notify(x, { type: "REWARD_UNLOCKED", title: "Reward unlocked!", body: `${dto.title} is waiting for you at ${dto.business?.name}.`, href: "/rewards" });
   }
   return unlocked;
 }
 
 /** What a reward code tells another phone in a two-phone demo. The real app looks codes up on the server instead. */
 interface Pass { p: string; t: string; n: string; e: number; k: string | null; c: number }
-const writePass = (v: Pass) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(v)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-function readPass(s: string): Pass | null {
+const writePass = (v: object) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(v)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function readPass<V extends object = Pass>(s: string): V | null {
   try {
-    const v = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)))) as Pass;
-    return typeof v.p === "string" && typeof v.t === "string" && typeof v.n === "string" && typeof v.e === "number" ? v : null;
+    const v = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)))) as V & { n?: unknown; e?: unknown };
+    return typeof v.n === "string" && typeof v.e === "number" ? v : null;
   } catch {
     return null;
   }
@@ -219,8 +239,8 @@ function meDTO(x: Explorer): MeDTO {
     profile: { ...x.profile, city: city ? { slug: city.slug, name: city.name } : null },
     level: { level: lp.level, totalXp: lp.totalXp, xpIntoLevel: lp.xpIntoLevel, xpToNext: lp.xpToNext, nextLevelXp: lp.nextLevelXp, ratio: lp.ratio, title: explorerTitle(lp.level) },
     streak: { current: displayStreak(x.streak, localDateKey(new Date(), TZ), CFG.streak.graceDays), longest: x.streak.longest },
-    activeKin: ak && akSpecies && akEvo ? { id: ak.id, name: akSpecies.name, stageName: akEvo.name, artworkKey: akEvo.artworkKey, level: ak.level, rarity: akSpecies.rarity } : null,
-    stats: { placesVisited: s.distinctBusinesses, kinsCollected: Object.keys(x.kins).length, badges: Object.keys(x.badges).length, rewardsRedeemed: s.rewardsRedeemed, checkins: s.checkins, neighborhoods: s.neighborhoods, followers: x.isDemo ? 3 : 0, following: x.isDemo ? 2 : 0 },
+    activeKin: ak && akSpecies && akEvo ? { id: ak.id, name: akSpecies.name, stageName: akEvo.name, artworkKey: akEvo.artworkKey, level: ak.level, rarity: akSpecies.rarity, hearts: careDTO(ak).hearts } : null,
+    stats: { placesVisited: s.distinctBusinesses, kinsCollected: Object.keys(x.kins).length, badges: Object.keys(x.badges).length, rewardsRedeemed: s.rewardsRedeemed, checkins: s.checkins, neighborhoods: s.neighborhoods, friends: x.friends.length },
     unreadNotifications: x.notifications.filter((n) => !n.readAt).length,
     businesses: [],
   };
@@ -253,6 +273,67 @@ function businessDetail(slugOrId: string, x: Explorer | null, o: { lat: number; 
 }
 
 // ─── Check-in ─────────────────────────────────────────────────────────────
+/** Adds bond XP to one Kin and reports what changed. */
+function growKin(x: Explorer, k: KinState, gained: number, collected: boolean): KinGrowth {
+  const def = kinDef(k.slug);
+  const species = speciesDTO(k.slug);
+  const ratioBefore = collected ? 0 : kinLevelProgress(k.xp, k.level, def.maxLevel, CFG.kin).ratio;
+  const p = applyKinXp({ xp: k.xp, level: k.level, stage: k.stage }, gained, def.maxLevel, species.evolutions.map((e) => ({ stage: e.stage, minLevel: e.minLevel, name: e.name })), CFG.kin);
+  Object.assign(k, { xp: p.xpAfter, level: p.levelAfter, stage: p.stageAfter, visits: k.visits + (gained > 0 ? 1 : 0), ...(p.reachedMax ? { status: "MAXED" } : {}) });
+  const evoAfter = species.evolutions.find((e) => e.stage === p.stageAfter)!;
+  const evoBefore = species.evolutions.find((e) => e.stage === p.stageBefore)!;
+  if (p.leveledUp) notify(x, { type: "KIN_LEVEL_UP", title: `${species.name} reached level ${p.levelAfter}`, body: !p.reachedMax ? "Keep visiting to grow your bond." : def.business ? "Max level! A reward is waiting." : "Max level! Fully grown.", href: `/kins/${k.id}` });
+  if (p.evolved) notify(x, { type: "KIN_EVOLVED", title: "Your Kin evolved!", body: `${evoBefore.name} became ${evoAfter.name}.`, href: `/kins/${k.id}` });
+  return {
+    userKinId: k.id, speciesName: species.name, speciesSlug: species.slug, rarity: species.rarity, collected, xpGained: p.applied,
+    levelBefore: p.levelBefore, levelAfter: p.levelAfter, stageBefore: p.stageBefore, stageAfter: p.stageAfter, stageName: evoAfter.name,
+    artworkKey: evoAfter.artworkKey, previousArtworkKey: evoBefore.artworkKey, evolved: p.evolved, reachedMax: p.reachedMax, maxLevel: def.maxLevel,
+    ratio: kinLevelProgress(p.xpAfter, p.levelAfter, def.maxLevel, CFG.kin).ratio, ratioBefore,
+  };
+}
+
+const WINDOW = CFG.play.togetherWindowMinutes * 60_000;
+const paidTogether = (x: Explorer) => x.ledger.some((l) => l.source === "TOGETHER" && localDateKey(new Date(l.at), TZ) === today());
+/** Friends who are here too: accounts on this phone, or friends the presenter let walk in. */
+function friendsHere(x: Explorer, placeId: string) {
+  const since = Date.now() - WINDOW;
+  const walkIns = getWorld().walkIns.filter((w) => w.placeId === placeId && w.at >= since).flatMap((w) => x.friends.filter((f) => f.id === w.friendId));
+  const local = Object.values(getWorld().explorers).filter((o) => o.id !== x.id && x.friends.some((f) => f.id === o.id) && o.visits.some((v) => v.businessId === placeId && v.at >= since));
+  return { walkIns, local };
+}
+function goTogether(x: Explorer, b: BusinessDetailDTO) {
+  const { walkIns, local } = friendsHere(x, b.id);
+  const names = [...walkIns.map((f) => f.displayName), ...local.map((o) => o.profile.displayName)];
+  if (!names.length) return null;
+  const xp = paidTogether(x) ? 0 : CFG.play.togetherXp;
+  x.visits.at(-1)?.flags.push("together");
+  for (const o of local) {
+    if (paidTogether(o)) continue;
+    addXp(o, CFG.play.togetherXp, `Together with ${x.profile.displayName}`, "TOGETHER");
+    notify(o, { type: "FRIEND_ACTIVITY", title: `${x.profile.displayName} joined you at ${b.name}`, body: `You get ${CFG.play.togetherXp} XP for going together.`, href: "/friends" });
+  }
+  return { names, xp };
+}
+/**
+ * Purple menu, for showing this off with one phone: a friend walks into the café. If this person checked in
+ * there a moment ago they both get the bonus now; otherwise it waits for their check-in.
+ */
+export function friendWalksIn(): string | null {
+  const x = currentExplorer();
+  const friend = x?.friends[0];
+  if (!x || !friend) return null;
+  const last = [...x.visits].reverse().find((v) => v.xp > 0 && v.at >= Date.now() - WINDOW);
+  const place = last ? bizById(last.businessId)! : bizBySlug(MOONLIGHT_SLUG)!;
+  getWorld().walkIns.push({ friendId: friend.id, placeId: place.id, at: Date.now() });
+  if (last && !paidTogether(x)) {
+    last.flags.push("together");
+    addXp(x, CFG.play.togetherXp, `Together with ${friend.displayName}`, "TOGETHER");
+    notify(x, { type: "FRIEND_ACTIVITY", title: `${friend.displayName} joined you at ${place.name}`, body: `You get ${CFG.play.togetherXp} XP for going together.`, href: "/friends" });
+  }
+  save();
+  return last ? `${friend.displayName} joined you at ${place.name}` : `${friend.displayName} is at ${place.name} now. Check in there too!`;
+}
+
 function performCheckin(x: Explorer, body: { businessId: string; position: { lat: number; lng: number; accuracyM: number } | null; code?: string }): CheckinResult {
   const b = bizById(body.businessId)!;
   const now = new Date();
@@ -301,34 +382,23 @@ function performCheckin(x: Explorer, body: { businessId: string; position: { lat
 
   // Kin
   const def = kinDefForBusiness(b.slug);
-  let kinOut: CheckinSuccess["kin"] = null;
+  let kinOut: KinGrowth | null = null;
   let collected = false;
+  const buddy = x.activeKinSlug ? x.kins[x.activeKinSlug]! : null;
   if (def && isSpeciesObtainable({ isActive: true, availableFrom: def.availableFrom ? new Date(def.availableFrom) : null, availableTo: def.availableTo ? new Date(def.availableTo) : null }, now)) {
     const species = speciesDTO(def.key);
     let k = x.kins[def.key];
     if (!k) {
-      k = { id: uid(), slug: def.key, level: 1, xp: 0, stage: 1, cycle: 0, status: "ACTIVE", visits: 0, obtainedAt: nowIso() };
+      k = newKin(def.key);
       x.kins[def.key] = k;
       collected = true;
       if (!x.activeKinSlug) x.activeKinSlug = def.key;
       notify(x, { type: "KIN_COLLECTED", title: `You found ${species.name}!`, body: `A new ${species.rarity.toLowerCase()} Kin joined your collection.`, href: `/kins/${k.id}` });
     }
-    const stages = species.evolutions.map((e) => ({ stage: e.stage, minLevel: e.minLevel, name: e.name }));
-    const gained = decision.xpEligible ? (isFirstVisit ? CFG.kin.xpFirstVisit : CFG.kin.xpPerVisit) : 0;
-    const p = applyKinXp({ xp: k.xp, level: k.level, stage: k.stage }, gained, def.maxLevel, stages, CFG.kin);
-    const kinRatioBefore = collected ? 0 : kinLevelProgress(k.xp, k.level, def.maxLevel, CFG.kin).ratio;
-    Object.assign(k, { xp: p.xpAfter, level: p.levelAfter, stage: p.stageAfter, visits: k.visits + (decision.xpEligible ? 1 : 0), ...(p.reachedMax ? { status: "MAXED" } : {}) });
-    const evoAfter = species.evolutions.find((e) => e.stage === p.stageAfter)!;
-    const evoBefore = species.evolutions.find((e) => e.stage === p.stageBefore)!;
-    if (p.leveledUp) notify(x, { type: "KIN_LEVEL_UP", title: `${species.name} reached level ${p.levelAfter}`, body: p.reachedMax ? "Max level! A reward is waiting." : "Keep visiting to grow your bond.", href: `/kins/${k.id}` });
-    if (p.evolved) notify(x, { type: "KIN_EVOLVED", title: "Your Kin evolved!", body: `${evoBefore.name} became ${evoAfter.name}.`, href: `/kins/${k.id}` });
-    kinOut = {
-      userKinId: k.id, speciesName: species.name, speciesSlug: species.slug, rarity: species.rarity, collected, xpGained: p.applied,
-      levelBefore: p.levelBefore, levelAfter: p.levelAfter, stageBefore: p.stageBefore, stageAfter: p.stageAfter, stageName: evoAfter.name,
-      artworkKey: evoAfter.artworkKey, previousArtworkKey: evoBefore.artworkKey, evolved: p.evolved, reachedMax: p.reachedMax, maxLevel: def.maxLevel,
-      ratio: kinLevelProgress(p.xpAfter, p.levelAfter, def.maxLevel, CFG.kin).ratio, ratioBefore: kinRatioBefore,
-    };
+    kinOut = growKin(x, k, decision.xpEligible ? (isFirstVisit ? CFG.kin.xpFirstVisit : CFG.kin.xpPerVisit) : 0, collected);
   }
+  // A buddy without a home of its own grows wherever you take it.
+  const buddyOut = decision.xpEligible && buddy && !kinDef(buddy.slug).business ? growKin(x, buddy, CFG.kin.xpPerVisit, false) : null;
 
   // Buddy ability (bounded by per-visit and daily caps)
   if (decision.xpEligible && x.activeKinSlug) {
@@ -339,6 +409,11 @@ function performCheckin(x: Explorer, body: { businessId: string; position: { lat
     if (bonus > 0) awards.push({ source: "KIN_ABILITY", amount: bonus, reason: `${ability.name} · ${speciesDTO(buddy.slug).name}` });
   }
 
+  // A happy buddy, once a day, and a snack with every rewarded visit.
+  if (decision.xpEligible && buddy && careDTO(buddy).hearts === MAX_HEARTS && !x.ledger.some((l) => l.source === "KIN_CARE" && new Date(l.at).getTime() >= dayStart)) awards.push({ source: "KIN_CARE", amount: CFG.play.happyBuddyXp, reason: `${speciesDTO(buddy.slug).name} is happy` });
+  const snack = decision.xpEligible ? snackFor(b.category.slug) : null;
+  if (snack) x.snacks[snack] = Math.min(SNACK_LIMIT, x.snacks[snack] + 1);
+
   const visitXp = sumXp(awards);
   x.visits.push({ id: uid(), businessId: b.id, at: now.getTime(), xp: visitXp, kinXp: kinOut?.xpGained ?? 0, flags: isHiddenGem ? ["hidden_gem"] : [] });
   const liveEvents = b.events.filter((e) => new Date(e.startsAt) <= now && new Date(e.endsAt) >= now).map((e) => e.id);
@@ -347,7 +422,7 @@ function performCheckin(x: Explorer, body: { businessId: string; position: { lat
   const questsCompleted: { questId: string; title: string }[] = [];
   const questsProgressed: { questId: string; title: string; ratio: number }[] = [];
   if (decision.xpEligible) {
-    const ev: QuestEvent = { kind: "checkin", businessId: b.id, category: b.category.slug, city: bizCitySlug(b), isFirstVisit, isHiddenGem, collectedKin: collected, xp: visitXp, eventIds: liveEvents };
+    const ev: QuestEvent = { kind: "checkin", businessId: b.id, category: b.category.slug, city: bizCitySlug(b), isFirstVisit, isHiddenGem, collectedKin: collected, xp: visitXp, eventIds: liveEvents, inSeason: Boolean(currentSeason() && (manageOf(b.id)?.joinsSeason ?? b.inSeason)) };
     for (const { snap: qs, def: qd } of questDefs) {
       const key = `${qs.id}:${periodKeyFor(qd.type as QuestTypeName, now, TZ)}`;
       const cur = x.quests[key] ?? { progress: {}, status: "IN_PROGRESS" as const };
@@ -357,13 +432,15 @@ function performCheckin(x: Explorer, body: { businessId: string; position: { lat
       x.quests[key] = { progress: r.state, status: r.completed ? "COMPLETED" : "IN_PROGRESS" };
       if (r.completed) {
         questsCompleted.push({ questId: qs.id, title: qs.title });
-        notify(x, { type: "QUEST_COMPLETED", title: "Quest complete!", body: `${qs.title} — claim your reward.`, href: "/quests" });
+        notify(x, { type: "QUEST_COMPLETED", title: "Quest complete!", body: `${qs.title}: your prize is waiting.`, href: "/quests" });
       } else questsProgressed.push({ questId: qs.id, title: qs.title, ratio: questRatio(qd.requirements, r.state) });
     }
   }
   const rewardsUnlocked = unlockRewards(x, b.slug);
   const badgesEarned = evaluateBadges(x);
   for (const bg of badgesEarned) if (bg.xpReward) awards.push({ source: "BADGE", amount: bg.xpReward, reason: `Badge · ${bg.name}` });
+  const together = decision.xpEligible ? goTogether(x, b) : null;
+  if (together?.xp) awards.push({ source: "TOGETHER", amount: together.xp, reason: `Together with ${together.names[0]}` });
   for (const a of awards) addXp(x, a.amount, a.reason, a.source);
   const levelAfter = levelForXp(x.totalXp, CFG.levels);
   if (levelAfter > levelBefore) notify(x, { type: "LEVEL_UP", title: `Level ${levelAfter}!`, body: "You leveled up as an explorer.", href: "/profile" });
@@ -372,7 +449,7 @@ function performCheckin(x: Explorer, body: { businessId: string; position: { lat
   return {
     ok: true, checkInId: uid(), business: { id: b.id, name: b.name, slug: b.slug }, method: decision.method, xpEligible: decision.xpEligible, isFirstVisit,
     awards, xpTotalGained: sumXp(awards), user: { totalXp: x.totalXp, levelBefore, levelAfter, ratio: lp.ratio, ratioBefore, xpToNext: lp.xpToNext },
-    kin: kinOut, streak, questsCompleted, questsProgressed, rewardsUnlocked, badgesEarned,
+    kin: kinOut, buddy: buddyOut, snack, together, streak, questsCompleted, questsProgressed, rewardsUnlocked, badgesEarned,
   };
 }
 
@@ -432,7 +509,7 @@ const on = (method: string, pattern: string, h: Handler) => routes.push([method,
 
 function requireExplorer(): Explorer | Res {
   const x = currentExplorer();
-  return x ?? fail(401, "UNAUTHORIZED", "Please sign in to continue your adventure.");
+  return x ?? fail(401, "UNAUTHORIZED", "Please sign in first.");
 }
 const isRes = (v: unknown): v is Res => typeof v === "object" && v !== null && "status" in v && "body" in v;
 
@@ -483,7 +560,7 @@ on("POST", "/api/auth/resend-verification", () => ok({ ok: true }));
 on("POST", "/api/auth/verify", () => ok({ ok: true }));
 on("POST", "/api/auth/reset", () => fail(400, "TOKEN_INVALID", "Password reset isn't available in the prototype."));
 
-on("GET", "/api/meta", () => ok(snap.meta));
+on("GET", "/api/meta", () => ok({ ...(snap.meta as MetaDTO), season: currentSeason() }));
 
 // Profile
 on("GET", "/api/me", () => {
@@ -548,13 +625,18 @@ on("POST", "/api/notifications", () => {
 on("GET", "/api/passport", () => {
   const x = requireExplorer();
   if (isRes(x)) return x;
-  const visited = [...visitedIds(x)].map(bizById).filter(Boolean) as BusinessDetailDTO[];
+  const first = new Map<string, number>();
+  for (const v of x.visits) first.set(v.businessId, Math.min(v.at, first.get(v.businessId) ?? Infinity));
+  const places = allPlaces();
   return ok({
-    cities: snap.passport.cities.map((c) => ({
-      ...c,
-      visited: visited.filter((b) => b.city === c.name).length,
-      neighborhoods: c.neighborhoods.map((n) => ({ ...n, visited: visited.filter((b) => b.city === c.name && b.neighborhood === n.name).length })),
-    })),
+    cities: (snap.meta as MetaDTO).cities
+      .map((c) => {
+        const here = places.filter((b) => b.city === c.name);
+        const stamps = here.flatMap((b) => (first.has(b.id) ? [{ slug: b.slug, name: manageOf(b.id)?.name ?? b.name, icon: b.category.icon, color: b.category.color, day: localDateKey(new Date(first.get(b.id)!), TZ) }] : [])).sort((p, q) => p.day.localeCompare(q.day));
+        return { slug: c.slug, name: c.name, total: here.length, stamps };
+      })
+      .filter((c) => c.total > 0)
+      .sort((p, q) => q.stamps.length - p.stamps.length || p.name.localeCompare(q.name)),
   });
 });
 on("GET", "/api/leaderboards", (_m, q) => {
@@ -683,7 +765,27 @@ on("GET", "/api/kins/:id", (m) => {
     evolutionRecord: [...(x.cycles[k.slug] ?? [])].reverse(),
     visits: x.visits.filter((v) => v.businessId === bizId).slice(-15).reverse().map((v) => ({ id: v.id, at: new Date(v.at).toISOString(), kinXp: v.kinXp, business: { name: species.business!.name, slug: species.business!.slug } })),
     rewards: rewardDefs().filter((r) => r.def.kin === k.slug && rewardIsLive(r)).map((r) => r.dto),
+    care: careDTO(k),
+    snacks: x.snacks,
   });
+});
+on("POST", "/api/kins/:id/care", (m, _q, body) => {
+  const x = requireExplorer();
+  if (isRes(x)) return x;
+  const k = Object.values(x.kins).find((kk) => kk.id === m[1]);
+  if (!k) return fail(404, "NOT_FOUND", "That Kin couldn't be found. It may have wandered off.");
+  const now = new Date();
+  const before = careState(k);
+  let after = pet(before, today(), now);
+  if (body?.action === "feed") {
+    const snack = body.snack as Snack;
+    if (!(x.snacks[snack] > 0)) return fail(409, "NO_SNACK", "You're out of those. Every visit brings a new snack.");
+    x.snacks[snack]--;
+    after = feed(before, snack, favourite(k.slug), now);
+  }
+  Object.assign(k, { ...after, heartsAt: after.heartsAt.toISOString() });
+  save();
+  return ok({ care: careDTO(k), snacks: { ...x.snacks }, learned: trickLearned(before.fed, after.fed) });
 });
 on("POST", "/api/kins/:id/activate", (m) => {
   const x = requireExplorer();
@@ -694,6 +796,121 @@ on("POST", "/api/kins/:id/activate", (m) => {
   save();
   return ok({ ok: true });
 });
+// Friends
+const weekAgo = () => Date.now() - 7 * 86_400_000;
+const placesThisWeek = (x: Explorer) => new Set(x.visits.filter((v) => v.at >= weekAgo()).map((v) => v.businessId)).size;
+/** Another account on this phone, seen as a friend. */
+function asFriend(o: Explorer): FriendDTO {
+  const k = o.activeKinSlug ? o.kins[o.activeKinSlug] : null;
+  const evo = k && speciesDTO(k.slug).evolutions.find((e) => e.stage === k.stage);
+  const last = [...o.visits].reverse().find((v) => localDateKey(new Date(v.at), TZ) < today());
+  return {
+    id: o.id, username: o.profile.username, displayName: o.profile.displayName, avatarUrl: o.profile.avatarUrl, level: levelForXp(o.totalXp, CFG.levels), buddy: k && evo ? { name: speciesDTO(k.slug).name, artworkKey: evo.artworkKey } : null,
+    streak: displayStreak(o.streak, today(), CFG.streak.graceDays), placesThisWeek: o.profile.privacy.shareActivity ? placesThisWeek(o) : null, last: last && o.profile.privacy.shareActivity ? { place: { name: bizById(last.businessId)!.name, slug: bizById(last.businessId)!.slug }, day: localDateKey(new Date(last.at), TZ) } : null, snackSent: false,
+  };
+}
+const asPerson = (f: { id: string; username: string; displayName: string; avatarUrl: string | null }): PersonDTO => ({ id: f.id, username: f.username, displayName: f.displayName, avatarUrl: f.avatarUrl });
+/** What a friend code tells another phone running the demo. The real app looks people up on the server. */
+interface Card { n: string; l: number; b: string | null; a: string | null; s: number; e: number }
+
+on("GET", "/api/friends", () => {
+  const x = requireExplorer();
+  if (isRes(x)) return x;
+  const friends = x.friends.map((f) => ({ ...(getWorld().explorers[f.id] ? asFriend(getWorld().explorers[f.id]!) : f), snackSent: x.sent[f.id] === today() }));
+  return ok({ me: { placesThisWeek: placesThisWeek(x) }, friends: friends.sort((a, b) => (b.placesThisWeek ?? -1) - (a.placesThisWeek ?? -1)), incoming: x.incoming, outgoing: x.outgoing, together: { xp: CFG.play.togetherXp, minutes: CFG.play.togetherWindowMinutes } });
+});
+on("GET", "/api/friends/code", async () => {
+  const x = requireExplorer();
+  if (isRes(x)) return x;
+  const me = asFriend(x);
+  const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+  const card: Card = { n: me.displayName, l: me.level, b: me.buddy?.name ?? null, a: me.buddy?.artworkKey ?? null, s: me.streak, e: Date.parse(expiresAt) };
+  const code = writePass(card);
+  return ok({ username: x.profile.username, code: checkinCode(x.id, codeWindow()), expiresAt, qrSvg: await QRCode.toString(`libo://friend/${x.profile.username}?c=${code}`, { type: "svg", margin: 1, color: { dark: "#291D25", light: "#FFFFFF" } }) });
+});
+on("POST", "/api/friends", (_m, _q, body) => {
+  const x = requireExplorer();
+  if (isRes(x)) return x;
+  const username = String(body?.username ?? "").trim().toLowerCase().replace(/^@/, "");
+  if (username === x.profile.username) return fail(422, "INVALID", "That's you! Ask your friend for their code.");
+  const friends = (f: FriendDTO) => {
+    x.incoming = x.incoming.filter((p) => p.id !== f.id);
+    x.outgoing = x.outgoing.filter((p) => p.id !== f.id);
+    if (!x.friends.some((o) => o.id === f.id)) x.friends.push(f);
+    save();
+    return ok({ status: "friends", person: asPerson(f) }, 201);
+  };
+  const known = x.friends.find((f) => f.username === username);
+  if (known) return ok({ status: "friends", person: asPerson(known) }, 201);
+  const local = Object.values(getWorld().explorers).find((o) => o.profile.username === username);
+  if (body?.code) {
+    const card = readPass<Card>(String(body.code));
+    if (!card || card.e < Date.now()) return fail(409, "CODE_EXPIRED", "That code is too old. Ask your friend to open it again.");
+    if (local && !local.friends.some((f) => f.id === x.id)) local.friends.push(asFriend(x));
+    return friends(local ? asFriend(local) : { id: `phone-${username}`, username, displayName: card.n, avatarUrl: null, level: card.l, buddy: card.b && card.a ? { name: card.b, artworkKey: card.a } : null, streak: card.s, placesThisWeek: null, last: null, snackSent: false });
+  }
+  const asked = x.incoming.find((p) => p.username === username);
+  if (asked) return friends(strangerAsFriend(asked));
+  const person = local ? asPerson(asFriend(local)) : Object.values(snap.leaderboards).flatMap((b) => b.entries).filter((e) => e.username === username).map((e) => asPerson({ ...e, id: e.userId }))[0];
+  if (!person) return fail(404, "NOT_FOUND", "We couldn't find anyone with that username. Check the spelling.");
+  if (!x.outgoing.some((p) => p.id === person.id)) x.outgoing.push(person);
+  if (local && !local.incoming.some((p) => p.id === x.id)) {
+    local.incoming.push(asPerson(asFriend(x)));
+    notify(local, { type: "FRIEND_ACTIVITY", title: `${x.profile.displayName} wants to be friends`, body: "Open Friends to answer.", href: "/friends" });
+  }
+  save();
+  return ok({ status: "asked", person }, 201);
+});
+/** Someone from the captured demo world who isn't a friend yet. */
+function strangerAsFriend(p: PersonDTO): FriendDTO {
+  const e = Object.values(snap.leaderboards).flatMap((b) => b.entries).find((o) => o.userId === p.id);
+  return { ...p, level: e?.level ?? 1, buddy: null, streak: 0, placesThisWeek: null, last: null, snackSent: false };
+}
+on("POST", "/api/friends/:id", (m) => {
+  const x = requireExplorer();
+  if (isRes(x)) return x;
+  const p = x.incoming.find((o) => o.id === m[1]);
+  if (!p) return fail(404, "NOT_FOUND", "That request couldn't be found. It may have wandered off.");
+  const local = getWorld().explorers[p.id];
+  x.incoming = x.incoming.filter((o) => o.id !== p.id);
+  x.friends.push(local ? asFriend(local) : strangerAsFriend(p));
+  if (local) {
+    local.outgoing = local.outgoing.filter((o) => o.id !== x.id);
+    local.friends.push(asFriend(x));
+    notify(local, { type: "FRIEND_ACTIVITY", title: `You and ${x.profile.displayName} are friends`, body: "Check in at the same place and you both get extra XP.", href: "/friends" });
+  }
+  save();
+  return ok({ ok: true });
+});
+on("DELETE", "/api/friends/:id", (m) => {
+  const x = requireExplorer();
+  if (isRes(x)) return x;
+  const without = <P extends { id: string }>(list: P[], id: string) => list.filter((o) => o.id !== id);
+  Object.assign(x, { friends: without(x.friends, m[1]!), incoming: without(x.incoming, m[1]!), outgoing: without(x.outgoing, m[1]!) });
+  const local = getWorld().explorers[m[1]!];
+  if (local) Object.assign(local, { friends: without(local.friends, x.id), incoming: without(local.incoming, x.id), outgoing: without(local.outgoing, x.id) });
+  save();
+  return ok({ ok: true });
+});
+on("POST", "/api/friends/:id/snack", (m, _q, body) => {
+  const x = requireExplorer();
+  if (isRes(x)) return x;
+  const f = x.friends.find((o) => o.id === m[1]);
+  const snack = body?.snack as Snack;
+  if (!f) return fail(403, "NOT_FRIENDS", "You can only send snacks to friends.");
+  if (x.sent[f.id] === today()) return fail(409, "ALREADY_SENT", "You already sent them a snack today.");
+  if (!(x.snacks[snack] > 0)) return fail(409, "NO_SNACK", "You're out of those. Every visit brings a new snack.");
+  x.snacks[snack]--;
+  x.sent[f.id] = today();
+  const local = getWorld().explorers[f.id];
+  if (local) {
+    local.snacks[snack] = Math.min(SNACK_LIMIT, local.snacks[snack] + 1);
+    notify(local, { type: "FRIEND_ACTIVITY", title: `${x.profile.displayName} sent you a snack`, body: "It's in your bag. Your Kin will love it.", href: "/kins" });
+  }
+  save();
+  return ok({ ok: true }, 201);
+});
+
 on("GET", "/api/quests", () => {
   const x = requireExplorer();
   return isRes(x) ? x : ok({ quests: questsView(x) });
@@ -705,8 +922,8 @@ on("POST", "/api/quests/:id/claim", (m) => {
   if (!q) return fail(404, "NOT_FOUND", "That quest couldn't be found.");
   const key = `${q.snap.id}:${periodKeyFor(q.def.type as QuestTypeName, new Date(), TZ)}`;
   const st = x.quests[key];
-  if (st?.status === "CLAIMED") return fail(409, "ALREADY_CLAIMED", "You've already claimed this quest.");
-  if (st?.status !== "COMPLETED") return fail(409, "NOT_COMPLETE", "Finish the quest first — you're getting close!");
+  if (st?.status === "CLAIMED") return fail(409, "ALREADY_CLAIMED", "You already took this quest's prize.");
+  if (st?.status !== "COMPLETED") return fail(409, "NOT_COMPLETE", "Finish the quest first. You're getting close!");
   st.status = "CLAIMED";
   const levelBefore = levelForXp(x.totalXp, CFG.levels);
   const xp = q.def.reward.xp ?? 0;
@@ -714,9 +931,9 @@ on("POST", "/api/quests/:id/claim", (m) => {
   let kinGranted: string | null = null;
   if (q.def.reward.kinKey && !x.kins[q.def.reward.kinKey]) {
     const s = speciesDTO(q.def.reward.kinKey);
-    x.kins[s.slug] = { id: uid(), slug: s.slug, level: 1, xp: 0, stage: 1, cycle: 0, status: "ACTIVE", visits: 0, obtainedAt: nowIso() };
+    x.kins[s.slug] = newKin(s.slug);
     kinGranted = s.name;
-    notify(x, { type: "KIN_COLLECTED", title: `${s.name} joined you!`, body: `Quest reward from ${q.snap.title}.`, href: "/kins" });
+    notify(x, { type: "KIN_COLLECTED", title: `${s.name} joined you!`, body: `It came with your quest: ${q.snap.title}.`, href: "/kins" });
   }
   const rewardsUnlocked = unlockRewards(x);
   evaluateBadges(x);
@@ -803,11 +1020,11 @@ on("POST", "/api/businesses", (_m, _q, body) => {
   const description = `${b.name} is on LIBO in ${city.name}. Drop by, check in and see who lives here.`;
   const detail: BusinessDetailDTO = {
     id, slug, name: b.name, tagline: null, category, neighborhood: hood, city: city.name, lat: b.lat, lng: b.lng, distanceM: null, rating: null, reviewCount: 0, coverUrl: null, thumbUrl: null, priceLevel: 1,
-    kin: kin ? { slug: kin.key, name: kin.name, rarity: "COMMON", artworkKey: evolutions[0]!.artworkKey } : null, rewardTitle: b.reward?.title ?? null, hasQuest: false, hasEvent: false, isNew: true, isHiddenGem: false, isOpenNow: true, visited: false,
+    kin: kin ? { slug: kin.key, name: kin.name, rarity: "COMMON", artworkKey: evolutions[0]!.artworkKey } : null, rewardTitle: b.reward?.title ?? null, hasQuest: false, hasEvent: false, isNew: true, isHiddenGem: false, isOpenNow: true, visited: false, inSeason: true,
     description, address: b.address, phone: b.phone, website: null, email: null, socialLinks: {}, cuisine: [], tags: [], logoUrl: null, media: [], hours: [], menu: [], kinSpecies: species, rewards: [], quests: [], events: [], reviews: [], geofenceRadiusM: 80, me: null,
   };
   const manage: ManageDTO = {
-    id, slug, name: b.name, tagline: null, description, status: "VERIFIED", statusReason: null, publishedAt: nowIso(), phone: b.phone, website: null, email: b.email, priceLevel: 1, avgSpendCents: b.avgSpendCents, tags: [], cuisine: [], socialLinks: {},
+    id, slug, name: b.name, tagline: null, description, status: "VERIFIED", statusReason: null, publishedAt: nowIso(), phone: b.phone, website: null, email: b.email, priceLevel: 1, avgSpendCents: b.avgSpendCents, joinsSeason: true, tags: [], cuisine: [], socialLinks: {},
     category: { name: category.name, slug: category.slug }, city: { name: city.name }, neighborhood: hood ? { name: hood } : null, locations: [{ id: uid(), address: b.address, lat: b.lat, lng: b.lng, radiusM: 80 }], hours: [], media: [],
     kinSpecies: kin && species ? [{ id: species.id, name: kin.name, personality: kin.personality, lore: kin.lore, rarity: "COMMON", templateKey: kin.templateKey ?? null, maxLevel: 10, evolutions, _count: { userKins: 0 } }] : [], rewards: [], quests: [], events: [],
   };
@@ -864,7 +1081,7 @@ function complete(x: Explorer, red: Explorer["reds"][number]) {
     Object.assign(k, { level: 1, xp: 0, stage: 1, cycle, visits: 0, status: "ACTIVE" });
     kinReset = { name: speciesDTO(k.slug).name, cycle };
   }
-  notify(x, { type: "REWARD_REDEEMED", title: "Reward redeemed — enjoy!", body: kinReset ? `${rd.dto.title}. ${kinReset.name} is starting journey #${kinReset.cycle + 1}.` : rd.dto.title, href: "/rewards" });
+  notify(x, { type: "REWARD_REDEEMED", title: "Enjoy your reward!", body: kinReset ? `${rd.dto.title}. ${kinReset.name} is starting journey #${kinReset.cycle + 1}.` : rd.dto.title, href: "/rewards" });
   evaluateBadges(x);
   w.bizRedemptions.unshift({ id: red.id, reward: rd.dto.title, explorer: x.profile.displayName, at: nowIso(), placeId });
   save();
@@ -891,8 +1108,8 @@ on("POST", "/api/businesses/:id/redemptions/verify", forOwner((place, _m, _q, bo
       const ent = x.ents.find((e) => e.id === red.entId)!;
       if (rewardDefs().find((r) => r.dto.id === ent.rewardId)?.dto.business?.id !== place.id) continue;
       if (red.status === "REDEEMED") return fail(409, "ALREADY_REDEEMED", "This reward was already redeemed.");
-      if (red.status !== "PENDING") return fail(409, "CODE_INVALID", "This code is no longer valid. Ask the explorer to generate a new one.");
-      if (red.expiresAt < Date.now()) return fail(409, "CODE_EXPIRED", "This code has expired. Ask the explorer to generate a new one.");
+      if (red.status !== "PENDING") return fail(409, "CODE_INVALID", "This code is no longer valid. Ask your customer to open the reward again.");
+      if (red.expiresAt < Date.now()) return fail(409, "CODE_EXPIRED", "This code is too old. Ask your customer to open the reward again.");
       return ok(complete(x, red));
     }
   }
@@ -900,7 +1117,7 @@ on("POST", "/api/businesses/:id/redemptions/verify", forOwner((place, _m, _q, bo
   const far = payload ? readPass(payload) : null;
   if (redId && far && far.p === place.slug) {
     if (w.scanned.includes(redId)) return fail(409, "ALREADY_REDEEMED", "This reward was already redeemed.");
-    if (far.e < Date.now()) return fail(409, "CODE_EXPIRED", "This code has expired. Ask the explorer to generate a new one.");
+    if (far.e < Date.now()) return fail(409, "CODE_EXPIRED", "This code is too old. Ask your customer to open the reward again.");
     w.scanned.push(redId);
     const row = place.rewards.find((r) => r.title === far.t);
     if (row) row.redeemedCount++;
@@ -908,7 +1125,7 @@ on("POST", "/api/businesses/:id/redemptions/verify", forOwner((place, _m, _q, bo
     save();
     return ok({ redemptionId: redId, rewardTitle: far.t, explorer: far.n, kinReset: far.k ? { name: far.k, cycle: far.c } : null });
   }
-  return fail(404, "CODE_NOT_FOUND", "We couldn't find that code. Ask the explorer to refresh their reward screen.");
+  return fail(404, "CODE_NOT_FOUND", "We can't find that code. Ask your customer to open the reward again.");
 }));
 
 on("PATCH", "/api/businesses/:id", forOwner((place, _m, _q, body) => {
@@ -987,7 +1204,7 @@ export async function handle(method: string, path: string, q: URLSearchParams, b
         return await h(match, q, body as Body, form);
       } catch (e) {
         console.error("[prototype backend]", method, path, e);
-        return fail(500, "INTERNAL", "Oops — LIBO hit a bump in the road.");
+        return fail(500, "INTERNAL", "Something went wrong on our side. Please try again.");
       }
     }
   }

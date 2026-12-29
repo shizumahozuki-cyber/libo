@@ -2,6 +2,7 @@
  * JS access to design tokens. Values reference the CSS variables defined in
  * app/globals.css (@theme), which remain the single source of truth.
  */
+import { msg } from "@/i18n/translate";
 import type { RarityDTO } from "@/types/dto";
 
 export const color = {
@@ -18,12 +19,12 @@ export const color = {
 } as const;
 
 export const rarity: Record<RarityDTO, { label: string; color: string; soft: string; glow: boolean }> = {
-  COMMON: { label: "Common", color: "var(--color-rarity-common)", soft: "#f4eee4", glow: false },
-  UNCOMMON: { label: "Uncommon", color: "var(--color-rarity-uncommon)", soft: "var(--color-teal-soft)", glow: false },
-  RARE: { label: "Rare", color: "var(--color-rarity-rare)", soft: "#e1edff", glow: true },
-  EPIC: { label: "Epic", color: "var(--color-rarity-epic)", soft: "var(--color-purple-soft)", glow: true },
-  LEGENDARY: { label: "Legendary", color: "var(--color-rarity-legendary)", soft: "var(--color-yellow-soft)", glow: true },
-  LIMITED: { label: "Limited", color: "var(--color-rarity-limited)", soft: "#ffe4dc", glow: true },
+  COMMON: { label: msg("Common"), color: "var(--color-rarity-common)", soft: "#f4eee4", glow: false },
+  UNCOMMON: { label: msg("Uncommon"), color: "var(--color-rarity-uncommon)", soft: "var(--color-teal-soft)", glow: false },
+  RARE: { label: msg("Rare"), color: "var(--color-rarity-rare)", soft: "#e1edff", glow: true },
+  EPIC: { label: msg("Epic"), color: "var(--color-rarity-epic)", soft: "var(--color-purple-soft)", glow: true },
+  LEGENDARY: { label: msg("Legendary"), color: "var(--color-rarity-legendary)", soft: "var(--color-yellow-soft)", glow: true },
+  LIMITED: { label: msg("Limited"), color: "var(--color-rarity-limited)", soft: "#ffe4dc", glow: true },
 };
 
 export const motion = {

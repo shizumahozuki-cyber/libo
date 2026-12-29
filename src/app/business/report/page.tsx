@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight, Lightbulb, Share2, ShieldCheck, TrendingUp } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Lightbulb, Share2, ShieldCheck, TrendingUp, Users } from "lucide-react";
 import { NeedsBusiness } from "@/features/business/BusinessShell";
 import { useReport, type ReportDTO } from "@/features/business/useReport";
 import { Card } from "@/components/ui/Card";
@@ -11,7 +11,7 @@ import { ErrorState } from "@/components/ui/States";
 import { toast } from "@/components/ui/Toast";
 import { formatPeso } from "@/lib/format";
 import type { Idea, RefusedKind, WeekReport } from "@/lib/report";
-import { useLang, useT, type T } from "@/i18n";
+import { msg, type T, useLang, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 
 const OLDEST = 12;
@@ -84,18 +84,21 @@ function Visits({ r, weekday, longDay }: { r: WeekReport; weekday: (d: string) =
 function People({ r }: { r: WeekReport }) {
   const t = useT();
   return (
-    <dl className="grid grid-cols-2 gap-4">
-      {([["new faces", r.newFaces, "First time at your place"], ["came back", r.cameBack, "They had been here before"]] as const).map(([label, n, about]) => (
-        <Card key={label} className="p-5"><dt className="sr-only">{t(label)}</dt><dd><span className="block font-display text-4xl font-semibold tabular-nums">{n}</span><span className="block font-display text-lg font-semibold">{t(label)}</span><span className="t-caption block">{t(about)}</span></dd></Card>
-      ))}
-    </dl>
+    <>
+      <dl className="grid grid-cols-2 gap-4">
+        {([[t("new faces"), r.newFaces, t("First time at your place")], [t("came back"), r.cameBack, t("They had been here before")]] as const).map(([label, n, about]) => (
+          <Card key={label} className="p-5"><dt className="sr-only">{label}</dt><dd><span className="block font-display text-4xl font-semibold tabular-nums">{n}</span><span className="block font-display text-lg font-semibold">{label}</span><span className="t-caption block">{about}</span></dd></Card>
+        ))}
+      </dl>
+      {r.withFriend > 0 && <Card className="flex items-center gap-4 px-5 py-4"><span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-yellow-soft"><Users className="size-6" aria-hidden /></span><p className="leading-snug"><b className="font-display text-lg font-semibold">{t(plural(r.withFriend, "{n} visit with a friend", "{n} visits with a friend"), { n: r.withFriend })}</b><br /><span className="text-[15px] text-ink-soft">{t("LIBO gives friends a bonus for going together.")}</span></p></Card>}
+    </>
   );
 }
 
 /** Seen → opened → came. Three bars on one scale, so the owner sees where people drop off. */
 function Found({ r }: { r: WeekReport }) {
   const t = useT();
-  const steps = [["saw you on the map", r.seenOnMap], ["opened your page", r.opened], ["came in and checked in", r.people]] as const;
+  const steps = [[t("saw you on the map"), r.seenOnMap], [t("opened your page"), r.opened], [t("came in and checked in"), r.people]] as const;
   const max = Math.max(1, ...steps.map((s) => s[1]));
   return (
     <Card className="p-5">
@@ -103,7 +106,7 @@ function Found({ r }: { r: WeekReport }) {
       <ol className="mt-3 space-y-3">
         {steps.map(([label, n], i) => (
           <li key={label}>
-            <p className="flex items-baseline gap-2"><span className="font-display text-xl font-semibold tabular-nums">{n.toLocaleString()}</span><span className="text-[15px]">{t(label)}</span></p>
+            <p className="flex items-baseline gap-2"><span className="font-display text-xl font-semibold tabular-nums">{n.toLocaleString()}</span><span className="text-[15px]">{label}</span></p>
             <span className={cn("mt-1 block h-3 rounded-full", i === 2 ? "bg-orange" : "bg-[#ffc394]")} style={{ width: `${Math.max(n ? 3 : 0, (n / max) * 100)}%` }} aria-hidden />
           </li>
         ))}
@@ -133,10 +136,10 @@ function Given({ r }: { r: WeekReport }) {
 }
 
 const WHY: Record<RefusedKind, [string, string]> = {
-  far: ["{n} wasn't really at your place", "{n} weren't really at your place"],
-  again: ["{n} tried to count twice too soon", "{n} tried to count twice too soon"],
-  code: ["{n} used an old code", "{n} used old codes"],
-  other: ["{n} couldn't be confirmed", "{n} couldn't be confirmed"],
+  far: [msg("{n} wasn't really at your place"), msg("{n} weren't really at your place")],
+  again: [msg("{n} tried to count twice too soon"), msg("{n} tried to count twice too soon")],
+  code: [msg("{n} used an old code"), msg("{n} used old codes")],
+  other: [msg("{n} couldn't be confirmed"), msg("{n} couldn't be confirmed")],
 };
 function Refused({ r }: { r: WeekReport }) {
   const t = useT();
@@ -153,12 +156,12 @@ function Refused({ r }: { r: WeekReport }) {
 }
 
 const IDEAS: Record<Idea["id"], { text: string; action?: [string, string] }> = {
-  "first-steps": { text: "Put the poster where people order. Most customers join while they wait.", action: ["Print the poster", "/business/poster"] },
-  "quiet-day": { text: "{day} was your quietest day. A small event could change that.", action: ["Add an event", "/business/events"] },
-  "new-faces": { text: "Regulars love you, but nobody new came by. A fresh photo helps people pick you on the map.", action: ["Change your photo", "/business/profile"] },
-  regulars: { text: "Lots of new faces! A reward for the third visit gives them a reason to come back.", action: ["Add a reward", "/business/rewards"] },
-  "no-rewards": { text: "Nobody has used a reward yet. Ask your staff to mention it at the counter." },
-  steady: { text: "A good week. Keep the poster in sight and let your Kin do the talking." },
+  "first-steps": { text: msg("Put the poster where people order. Most customers join while they wait."), action: [msg("Print the poster"), "/business/poster"] },
+  "quiet-day": { text: msg("{day} was your quietest day. A small event could change that."), action: [msg("Add an event"), "/business/events"] },
+  "new-faces": { text: msg("Regulars love you, but nobody new came by. A fresh photo helps people pick you on the map."), action: [msg("Change your photo"), "/business/profile"] },
+  regulars: { text: msg("Lots of new faces! A reward for the third visit gives them a reason to come back."), action: [msg("Add a reward"), "/business/rewards"] },
+  "no-rewards": { text: msg("Nobody has used a reward yet. Ask your staff to mention it at the counter.") },
+  steady: { text: msg("A good week. Keep the poster in sight and let your Kin do the talking.") },
 };
 function NextIdea({ idea, longDay }: { idea: Idea; longDay: (weekday: number) => string }) {
   const t = useT();

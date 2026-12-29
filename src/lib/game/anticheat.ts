@@ -64,6 +64,9 @@ export function nearestLocation(pos: LatLng, locations: GeofenceTarget[]) {
   return best;
 }
 
+/** "850 m" or "12 km": nobody pictures 12,340 metres. */
+const awayText = (m: number) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`);
+
 function reject(code: CheckinRejectCode, message: string, flags: string[], distanceM: number | null, status: "REJECTED" | "FLAGGED" = "REJECTED"): CheckinDecision {
   return { ok: false, status, code, message, flags: [...flags, code.toLowerCase()], distanceM };
 }
@@ -75,12 +78,12 @@ export function evaluateCheckin(f: CheckinFacts, cfg: CheckinConfig): CheckinDec
   if (f.clientCapturedAt) {
     const ageMin = (f.now.getTime() - f.clientCapturedAt.getTime()) / 60_000;
     if (ageMin > cfg.maxClientClockSkewMinutes || ageMin < -2)
-      return reject("STALE_CAPTURE", "This check-in was captured too long ago to verify. Please check in again on-site.", flags, null);
+      return reject("STALE_CAPTURE", "That check-in waited too long. Please check in again while you're there.", flags, null);
     flags.push("offline_queued");
   }
 
   // 2. A rotating in-store code was supplied but is wrong.
-  if (f.qrValid === false) return reject("INVALID_CODE", "That check-in code has expired or is incorrect.", flags, null);
+  if (f.qrValid === false) return reject("INVALID_CODE", "That counter code is old or has a typo. Ask the staff to show it again.", flags, null);
 
   // 3. Location proof.
   let gpsOk = false;
@@ -96,7 +99,7 @@ export function evaluateCheckin(f: CheckinFacts, cfg: CheckinConfig): CheckinDec
       // Fix pinned exactly on the listing coordinate is a classic spoofing tell.
       if (nearest.distanceM < 0.05) flags.push("exact_pin_match");
       if (p.accuracyM > cfg.maxAccuracyM) {
-        if (!f.qrValid) return reject("LOW_ACCURACY", "Your GPS signal is too weak to confirm you're here. Step outside or use the in-store code.", flags, distanceM);
+        if (!f.qrValid) return reject("LOW_ACCURACY", "Your phone can't tell exactly where it is. Step outside, or use the code at the counter.", flags, distanceM);
       } else {
         const allowance = Math.min(Math.max(p.accuracyM, 0), cfg.accuracyAllowanceCapM);
         gpsOk = nearest.distanceM <= nearest.loc.radiusM + allowance;
@@ -104,13 +107,13 @@ export function evaluateCheckin(f: CheckinFacts, cfg: CheckinConfig): CheckinDec
     }
     // Two strong spoofing signals together → flag for review rather than reward.
     if (flags.includes("zero_accuracy") && flags.includes("exact_pin_match") && !f.qrValid)
-      return reject("SUSPICIOUS_GPS", "We couldn't verify this location. Ask the staff for today's check-in code.", flags, distanceM, "FLAGGED");
+      return reject("SUSPICIOUS_GPS", "We couldn't confirm this location. Use the code at the counter instead.", flags, distanceM, "FLAGGED");
   }
 
   if (!gpsOk && !f.qrValid) {
     if (f.position && distanceM !== null)
-      return reject("TOO_FAR", `You're about ${distanceM} m away. Get a little closer to check in.`, flags, distanceM);
-    return reject("NO_PROOF", "Turn on location or enter the in-store check-in code to check in.", flags, distanceM);
+      return reject("TOO_FAR", `You're ${awayText(distanceM)} away. Come a little closer to check in.`, flags, distanceM);
+    return reject("NO_PROOF", "Turn on location, or use the code at the counter.", flags, distanceM);
   }
 
   // 4. Impossible travel since the last verified check-in anywhere.
@@ -118,7 +121,7 @@ export function evaluateCheckin(f: CheckinFacts, cfg: CheckinConfig): CheckinDec
     const km = haversineM(f.position, f.lastAnywhere) / 1000;
     const hours = Math.max((f.now.getTime() - f.lastAnywhere.at.getTime()) / 3_600_000, 1 / 60);
     if (km > 1 && km / hours > cfg.maxTravelSpeedKmh)
-      return reject("IMPOSSIBLE_TRAVEL", "That's faster than LIBO can travel! This check-in needs review.", flags, distanceM, "FLAGGED");
+      return reject("IMPOSSIBLE_TRAVEL", "You were somewhere far away a moment ago. LIBO has to look at this one first.", flags, distanceM, "FLAGGED");
   }
 
   // 5. Duplicate / cooldown.
@@ -126,7 +129,7 @@ export function evaluateCheckin(f: CheckinFacts, cfg: CheckinConfig): CheckinDec
     const mins = (f.now.getTime() - f.lastHereAt.getTime()) / 60_000;
     if (mins < cfg.cooldownMinutes) {
       const wait = Math.ceil(cfg.cooldownMinutes - mins);
-      const waitText = wait >= 60 ? `${Math.ceil(wait / 60)}h` : `${wait} min`;
+      const waitText = wait >= 60 ? `${Math.ceil(wait / 60)} h` : `${wait} min`;
       return reject("COOLDOWN", `You already checked in here. Come back in about ${waitText}.`, flags, distanceM);
     }
   }

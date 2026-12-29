@@ -1,72 +1,86 @@
 "use client";
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Clock, Egg, Gift, Store } from "lucide-react";
+import { Check, Gift, Store } from "lucide-react";
 import { motion } from "motion/react";
 import type { QuestDTO } from "@/hooks/queries";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Button } from "@/components/ui/Button";
-import { Pill } from "@/components/ui/Badge";
+import { KinArt } from "@/features/kins/art/KinArt";
 import { api } from "@/lib/api";
 import { toast } from "@/components/ui/Toast";
 import { timeUntil } from "@/lib/format";
 import { invalidateGameQueries } from "@/features/checkins/useCheckin";
-import { cn } from "@/lib/cn";
+import { useLang, useSay, useT } from "@/i18n";
 
-const TYPE_LABEL: Record<string, string> = { DAILY: "Daily", WEEKLY: "Weekly", MONTHLY: "Monthly", SPECIAL: "Special", EVENT: "Event", BUSINESS: "Local", CITY: "City" };
-const TYPE_TONE: Record<string, "orange" | "teal" | "purple" | "yellow" | "cream"> = { DAILY: "orange", WEEKLY: "teal", MONTHLY: "purple", SPECIAL: "yellow", EVENT: "orange", BUSINESS: "cream", CITY: "purple" };
+interface Claimed { xp: number; levelAfter: number; levelBefore: number; kinGranted: string | null; rewardsUnlocked: { title: string }[] }
+
+/** Collects one or several finished quests, then says everything that came of it in one message. */
+export function useClaim() {
+  const t = useT();
+  const say = useSay();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      const out: Claimed[] = [];
+      for (const id of ids) out.push(await api<Claimed>(`/api/quests/${id}/claim`, { method: "POST" }));
+      return out;
+    },
+    onSuccess: (list) => {
+      const level = list.at(-1)!.levelAfter;
+      const news = [t("+{n} XP", { n: list.reduce((s, r) => s + r.xp, 0).toLocaleString("en-PH") }), ...list.map((r) => r.kinGranted && t("{kin} joined you!", { kin: r.kinGranted })), ...list.flatMap((r) => r.rewardsUnlocked).map((x) => t("You can now use: {title}", { title: x.title })), level > list[0]!.levelBefore && t("You're level {n} now!", { n: level })];
+      toast.success(news.filter(Boolean).join(" "));
+    },
+    onError: (e) => toast.error(say(e.message)),
+    onSettled: () => invalidateGameQueries(qc),
+  });
+}
 
 export function QuestCard({ q }: { q: QuestDTO }) {
-  const qc = useQueryClient();
-  const claim = useMutation({
-    mutationFn: () => api<{ xp: number; levelAfter: number; levelBefore: number; kinGranted: string | null; rewardsUnlocked: { title: string }[] }>(`/api/quests/${q.id}/claim`, { method: "POST" }),
-    onSuccess: (r) => {
-      toast.success([`+${r.xp} XP`, r.kinGranted && `${r.kinGranted} joined you!`, ...r.rewardsUnlocked.map((x) => `${x.title} unlocked`), r.levelAfter > r.levelBefore && `Level ${r.levelAfter}!`].filter(Boolean).join(" · "));
-      invalidateGameQueries(qc);
-    },
-    onError: (e) => toast.error(e.message),
-  });
+  const t = useT();
+  const say = useSay();
+  const { lang } = useLang();
+  const claim = useClaim();
   const done = q.status !== "IN_PROGRESS";
+  const when = { DAILY: t("Today"), WEEKLY: t("This week"), MONTHLY: t("This month") }[q.type] ?? (q.endsAt && !done ? t("{time} left", { time: timeUntil(q.endsAt, undefined, lang) }) : null);
+  const xp = <span className="rounded-chip bg-yellow-soft px-2.5 py-1 font-display text-[15px] font-semibold text-[#7a5200]">{t("+{n} XP", { n: q.reward.xp })}</span>;
+  if (q.status === "COMPLETED")
+    return (
+      <motion.article layout="position" className="flex items-center gap-3 rounded-card bg-white p-4 shadow-card ring-[3px] ring-teal">
+        {q.reward.kinArt && <KinArt artworkKey={q.reward.kinArt} size={64} title={q.reward.kinName ?? undefined} className="shrink-0" />}
+        <div className="min-w-0 flex-1"><h3 className="font-display text-lg font-semibold leading-tight">{say(q.title)}</h3><p className="mb-2 mt-0.5 text-[15px] leading-snug text-ink-soft">{say(q.description)}</p>{xp}</div>
+        <Button variant="teal" size="sm" loading={claim.isPending} onClick={() => claim.mutate([q.id])}>{q.reward.kinName ? t("Meet {kin}", { kin: q.reward.kinName }) : t("Take it")}</Button>
+      </motion.article>
+    );
   return (
-    <motion.article layout className={cn("rounded-card bg-white p-4 shadow-card", q.status === "COMPLETED" && "ring-2 ring-teal")}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Pill tone={TYPE_TONE[q.type] ?? "cream"}>{TYPE_LABEL[q.type] ?? q.type}</Pill>
-            {q.endsAt && <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink-soft"><Clock className="size-3.5" aria-hidden />{timeUntil(q.endsAt)} left</span>}
-          </div>
-          <h3 className="mt-2 font-display text-lg font-semibold leading-tight">{q.title}</h3>
-          <p className="t-caption mt-0.5">{q.description}</p>
-          {q.business && (
-            <Link href={`/place/${q.business.slug}`} className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-orange-ink">
-              <Store className="size-3.5" aria-hidden /> {q.business.name}
-            </Link>
+    <motion.article layout="position" className="rounded-card bg-white p-4 shadow-card">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-display text-lg font-semibold leading-tight">{say(q.title)}</h3>
+          <p className="mt-0.5 text-[15px] leading-snug text-ink-soft">{say(q.description)}</p>
+          {(when || q.business) && (
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-sm font-semibold">
+              {when && <span className="text-ink-soft">{when}</span>}
+              {q.business && <Link href={`/place/${q.business.slug}`} className="-my-2 inline-flex min-h-11 items-center gap-1.5 text-orange-ink"><Store className="size-4" aria-hidden /> {q.business.name}</Link>}
+            </p>
           )}
         </div>
-        <div className="shrink-0 rounded-2xl bg-yellow-soft px-3 py-2 text-center">
-          {q.reward.kinName ? <Egg className="mx-auto size-5 text-[#8a5d00]" aria-hidden /> : q.reward.rewardTitle ? <Gift className="mx-auto size-5 text-coral" aria-hidden /> : null}
-          <p className="font-display text-sm font-bold text-[#8a5d00]">+{q.reward.xp} XP</p>
-          {(q.reward.label || q.reward.kinName) && <p className="max-w-20 text-[10px] font-semibold leading-tight text-[#8a5d00]">{q.reward.label ?? q.reward.kinName}</p>}
+        <div className="flex shrink-0 flex-col items-center gap-0.5">
+          {q.reward.kinArt ? <KinArt artworkKey={q.reward.kinArt} size={58} silhouette={!done} title={done ? (q.reward.kinName ?? undefined) : t("A new Kin")} /> : q.reward.rewardTitle ? <span className="flex size-11 items-center justify-center rounded-xl bg-coral text-dark"><Gift className="size-5" aria-label={q.reward.rewardTitle} /></span> : null}
+          {xp}
         </div>
       </div>
-      <ul className="mt-3 space-y-2">
-        {q.requirements.map((r) => (
-          <li key={r.label}>
-            <div className="mb-1 flex justify-between text-xs font-semibold">
-              <span className="text-ink-soft">{r.label}</span>
-              <span>{Math.min(r.current, r.target).toLocaleString()} / {r.target.toLocaleString()}</span>
-            </div>
-            <ProgressBar value={done ? 1 : r.current / r.target} tone={done ? "teal" : "orange"} height={8} label={r.label} />
-          </li>
-        ))}
-      </ul>
-      {q.status === "COMPLETED" && (
-        <Button className="mt-4" variant="teal" block loading={claim.isPending} onClick={() => claim.mutate()}>
-          Claim reward
-        </Button>
-      )}
-      {q.status === "CLAIMED" && (
-        <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-teal-ink"><CheckCircle2 className="size-4" aria-hidden /> Claimed</p>
+      {done ? (
+        <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-teal-ink"><Check className="size-4" strokeWidth={3} aria-hidden /> {t("Done")}</p>
+      ) : (
+        <ul className="mt-3 space-y-2.5">
+          {q.requirements.map((r) => (
+            <li key={r.label} className="flex items-center gap-3">
+              <ProgressBar className="flex-1" value={r.current / r.target} height={10} label={say(r.label)} />
+              <span className="shrink-0 text-sm font-semibold tabular-nums">{t("{n} of {max}", { n: Math.min(r.current, r.target).toLocaleString("en-PH"), max: r.target.toLocaleString("en-PH") })}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </motion.article>
   );

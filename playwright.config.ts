@@ -7,8 +7,9 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "tests/e2e",
   timeout: 90_000,
-  fullyParallel: false,
-  workers: 1,
+  // Each journey uses its own explorer, so they can run side by side.
+  fullyParallel: true,
+  workers: 2,
   retries: 0,
   globalSetup: "./tests/e2e/global-setup.ts",
   use: {

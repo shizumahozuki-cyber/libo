@@ -7,7 +7,6 @@ import { Card, SectionHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Badge";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { StatTile } from "@/features/business/AnalyticsChart";
 import { toast } from "@/components/ui/Toast";
 import { timeAgo } from "@/lib/format";
 
@@ -134,6 +133,15 @@ function Config() {
           <Button className="mt-2" size="sm" disabled={!drafts[key]} loading={save.isPending && save.variables === key} onClick={() => save.mutate(key)}>Save {key}</Button>
         </Card>
       ))}
+    </div>
+  );
+}
+
+function StatTile({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-card bg-white p-4 shadow-card">
+      <p className="text-sm font-semibold text-ink-soft">{label}</p>
+      <p className="mt-1 font-display text-3xl font-semibold">{value.toLocaleString("en-PH")}</p>
     </div>
   );
 }

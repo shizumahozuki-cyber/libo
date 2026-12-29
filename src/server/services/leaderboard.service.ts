@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { isoWeekKey } from "@/lib/game";
 import { db } from "../db";
+import { friendIds } from "./friend.service";
 
 export const leaderboardQuerySchema = z.object({
   period: z.enum(["weekly", "monthly", "all"]).default("weekly"),
@@ -26,13 +27,13 @@ export async function getLeaderboard(userId: string, q: LeaderboardQuery, now = 
   const me = await db.profile.findUnique({ where: { userId }, select: { cityId: true } });
   let userFilter: string[] | null = null;
   if (q.scope === "friends") {
-    const f = await db.follow.findMany({ where: { followerId: userId }, select: { followingId: true } });
-    userFilter = [userId, ...f.map((x) => x.followingId)];
+    userFilter = [userId, ...(await friendIds(userId))];
   }
   const visibleUsers = {
     profile: {
       is: {
-        ...(q.scope === "friends" ? {} : { visibility: "PUBLIC" as const }),
+        // Friends see each other unless someone chose "Only me"; everyone else sees public profiles.
+        visibility: q.scope === "friends" ? { not: "PRIVATE" as const } : ("PUBLIC" as const),
         ...(q.scope === "city" && me?.cityId ? { cityId: me.cityId } : {}),
       },
     },

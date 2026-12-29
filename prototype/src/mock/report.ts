@@ -32,8 +32,8 @@ export function weekReport(placeId: string, weeksAgo: number, now = new Date()):
   const manage = manageOf(placeId)!;
   const log = place.slug === MOONLIGHT_SLUG ? moonlightLog(now.getTime()) : null;
   // People on this phone. Jade is already part of Moonlight's crowd, so her new visits count as the same person.
-  const local = Object.values(w.explorers).flatMap((x) => x.visits.filter((v) => v.businessId === placeId && !v.flags.includes("captured")).map((v) => ({ userId: x.id === "jade" && log ? `u${log.jade}` : x.id, at: new Date(v.at) })));
-  const visits = [...(log?.visits ?? []).map((v) => ({ userId: `u${v.u}`, at: new Date(v.at) })), ...local].sort((a, b) => a.at.getTime() - b.at.getTime());
+  const local = Object.values(w.explorers).flatMap((x) => x.visits.filter((v) => v.businessId === placeId && !v.flags.includes("captured")).map((v) => ({ userId: x.id === "jade" && log ? `u${log.jade}` : x.id, at: new Date(v.at), together: v.flags.includes("together") })));
+  const visits = [...(log?.visits ?? []).map((v) => ({ userId: `u${v.u}`, at: new Date(v.at), together: Boolean(v.w) })), ...local].sort((a, b) => a.at.getTime() - b.at.getTime());
   const firstVisit = new Map(Object.entries(log?.first ?? {}).map(([u, at]) => [`u${u}`, new Date(at)]));
   for (const v of visits) if (!firstVisit.has(v.userId)) firstVisit.set(v.userId, v.at);
   const costOf = (title: string) => manage.rewards.find((r) => r.title === title)?.costCents ?? null;

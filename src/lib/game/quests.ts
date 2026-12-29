@@ -11,6 +11,7 @@ export const questRequirementSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("complete_checkins"), count: z.number().int().positive(), label: z.string().optional() }),
   z.object({ type: z.literal("collect_kin"), count: z.number().int().positive(), label: z.string().optional() }),
   z.object({ type: z.literal("earn_xp"), amount: z.number().int().positive(), label: z.string().optional() }),
+  z.object({ type: z.literal("visit_in_season"), count: z.number().int().positive(), label: z.string().optional() }),
   z.object({ type: z.literal("attend_event"), eventId: z.string().optional(), count: z.number().int().positive(), label: z.string().optional() }),
 ]);
 export type QuestRequirement = z.infer<typeof questRequirementSchema>;
@@ -52,6 +53,8 @@ export type QuestEvent =
       collectedKin: boolean;
       xp: number;
       eventIds: string[];
+      /** The place joins the season that is on right now. */
+      inSeason?: boolean;
     }
   | { kind: "xp"; amount: number };
 
@@ -89,6 +92,9 @@ function applyOne(r: QuestRequirement, p: RequirementProgress, e: QuestEvent): R
         break;
       case "visit_city":
         if (e.city === r.city) out = bumpDistinct(p, e.businessId);
+        break;
+      case "visit_in_season":
+        if (e.inSeason) out = bumpDistinct(p, e.businessId);
         break;
       case "visit_new":
         if (e.isFirstVisit) out = bumpDistinct(p, e.businessId);
@@ -143,6 +149,7 @@ export function describeRequirement(r: QuestRequirement): string {
     case "visit_business": return `Visit ${r.count} time${r.count > 1 ? "s" : ""}`;
     case "visit_category": return `Visit ${r.count} ${r.distinct ? "different " : ""}${r.category} spots`;
     case "visit_city": return `Discover ${r.count} places in ${r.city}`;
+    case "visit_in_season": return `Visit ${r.count} different place${r.count > 1 ? "s" : ""}`;
     case "visit_new": return `Discover ${r.count} new place${r.count > 1 ? "s" : ""}`;
     case "visit_hidden_gem": return `Find ${r.count} hidden gem${r.count > 1 ? "s" : ""}`;
     case "complete_checkins": return `Check in ${r.count} time${r.count > 1 ? "s" : ""}`;

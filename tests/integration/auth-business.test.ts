@@ -45,7 +45,7 @@ describe("business onboarding", () => {
     const b = await registerBusiness(s, { name: "Kape Test", legalName: "Kape Test OPC", ownerName: "Ana", email: "ana@test.libo", phone: "+639170000000", categorySlug: "coffee", citySlug: "manila", address: "1 Test St, Manila", lat: 14.6, lng: 120.98, website: null, description: "A lovely little test café in Manila." });
     expect(b.status).toBe("PENDING");
     expect((await db.user.findUniqueOrThrow({ where: { id: owner.id } })).role).toBe("BUSINESS_OWNER");
-    await expect(updateBusiness(s, b.id, { publish: true })).rejects.toThrow(/verified/);
+    await expect(updateBusiness(s, b.id, { publish: true })).rejects.toMatchObject({ code: "NOT_VERIFIED" });
 
     const admin = await makeUser("ADMIN");
     await setBusinessStatus(asSession(admin), b.id, { status: "VERIFIED" });

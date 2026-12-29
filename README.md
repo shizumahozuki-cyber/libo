@@ -44,7 +44,7 @@ All use the password `explore2026`.
 
 | Account | Email | What to try |
 |---|---|---|
-| Explorer | `jade@demo.libo.app` | Bigbrew is **one Moonlight Café check-in away from max level**. Check in → it evolves into Barista King → the Free Moonlight Signature reward unlocks → redeem it. |
+| Explorer | `jade@demo.libo.app` | Bigbrew is **one Moonlight Café check-in away from its last form**. Check in → it evolves into Barista King → the Free Moonlight Signature is yours → use it. Two pandesal teach it to dance, and one new place brings Simoy, the season's Kin. |
 | Business | `owner@moonlight.demo.libo.app` | Scan Jade's reward code. See **Your week**. Print the counter poster. Set up a second café from scratch. |
 | Admin | `admin@demo.libo.app` | Verify the pending *Bayanihan Bakery*, review reports, edit the XP/level/check-in config. |
 
@@ -65,7 +65,11 @@ All use the password `explore2026`.
 | Business profiles: gallery, menu, hours, Kin, rewards, quests, events, reviews | ✅ |
 | Check-ins: GPS geofence and/or rotating in-store code, anti-cheat, offline queue | ✅ |
 | XP ledger, explorer levels, streaks, badges | ✅ |
-| Kins: collection, rarity, abilities, evolution, buddy, Evolution Record | ✅ 9 original species, 25 evolution artworks |
+| Kins: collection, rarity, abilities, evolution, buddy, Evolution Record | ✅ 10 original species, 28 drawings |
+| **Looking after a Kin:** hearts, local snacks from every visit, tricks | ✅ Never makes it grow faster and never punishes: at zero hearts it naps |
+| **Friends:** add in person by code or by username, a bonus for going together, snacks as gifts | ✅ |
+| **Seasons:** their own look, quests and Kin; places choose whether to join | ✅ First one: Amihan, December to February. Seasons are made in the seed or the database; there is no admin screen for them yet. |
+| **English and Filipino**, switched in Settings | ✅ Everything except LIBO's own staff pages. The Filipino should be read by a native speaker before launch. |
 | Rewards: eligibility, unlock, secure redemption, ledger, Kin reset | ✅ |
 | Quests: daily, weekly, monthly, special, city, event, business, plus claiming | ✅ |
 | LIBO Passport, leaderboards | ✅ |
@@ -73,7 +77,6 @@ All use the password `explore2026`.
 | **For café owners:** set up in five short steps, scan reward codes with the camera, a one-page weekly report, a cost check for every reward, a counter poster in English and Filipino, and straight answers to the usual worries | ✅ See [For cafés and shops](#for-cafés-and-shops) |
 | Scanning a counter poster or in-store code with the phone's camera | ✅ |
 | Admin: verification queue, reports, game config, flagged check-ins, audit log | ✅ |
-| Social: follows (data model + leaderboard scope) | 🧱 Architecture only. Activity feed, likes and comments are not built. |
 | Push notifications | ⏳ In-app notifications work; push delivery is INTEGRATION REQUIRED |
 | Video and 360° business media | ⏳ INTEGRATION REQUIRED (images only) |
 
@@ -95,6 +98,20 @@ The numbers come from `src/lib/report.ts`, which is plain, tested code shared by
 
 ---
 
+## Friends, care and seasons
+
+Three reasons to come back that don't touch the pace of the main game (about 11 visits to raise a Kin):
+
+- **Friends** say yes by showing a code that changes every five minutes, or by answering a request. If two of them check in at the same place within an hour, each gets 40 XP, once a day (`shareWithFriends` in `checkin.service.ts`). Nobody ever sees where a friend is: a visit appears the day after, and only if that person shares visits. Owners see "visits with a friend" in their week.
+- **Care** is worked out from two saved values, so nothing runs in the background. Rules: `src/lib/game/care.ts`. The amounts for all of this are in the game config under `play`.
+- **A season** is a row in `Season` with dates, a theme and a Kin. Its quests carry its id, and the requirement `visit_in_season` counts different places that joined. The drawings for a theme live in `src/features/season`.
+
+## Two languages
+
+English sentences in the code are the keys: `t("Check in")`. Filipino lives in `src/i18n/fil-ui.ts` (sentences written in the screens) and `src/i18n/fil-said.ts` (text that arrives from the server or from LIBO's own content, shown with `say(...)`). What owners write themselves is never translated. `tests/unit/i18n.test.ts` fails when a sentence has no Filipino version, when English is typed straight onto a screen, or when the server gains a message nobody translated. English phones never download the Filipino words.
+
+---
+
 ## Android prototype
 
 `prototype/` packages the real LIBO screens as an Android app with its own demo data, so it runs without a server. The full loop works on one phone: the round purple button switches between the explorer and the café side and resets the demo.
@@ -108,7 +125,7 @@ The numbers come from `src/lib/report.ts`, which is plain, tested code shared by
 | Build the app file (needs the Android SDK) | `npm run proto:apk` |
 | Refresh its demo data from a seeded, running server | `node prototype/scripts/capture.mjs` |
 
-**Showing it to an owner.** Tap **Own a café or shop?** on the first screen and put *their* café on the map: it appears on the real street with its own Kin and reward, and can be visited straight away. With two phones, one can be the customer and the other the counter: the café's phone really scans the reward code on the customer's screen. The two phones don't talk to each other, so finish on the customer's phone with **The café scanned my code** in the purple menu.
+**Showing it to an owner.** Tap **Own a café or shop?** on the first screen and put *their* café on the map: it appears on the real street with its own Kin and reward, and can be visited straight away. With two phones, one can be the customer and the other the counter: the café's phone really scans the reward code on the customer's screen. The two phones don't talk to each other, so finish on the customer's phone with **The café scanned my code** in the purple menu. The same menu has **A friend walks into the café**, to show the bonus for going together with one phone.
 
 The demo never goes stale: its dates slide forward so it always opens as if it was set up yesterday (`prototype/src/mock/time.ts`), and it needs no internet at all.
 
@@ -186,7 +203,8 @@ prisma/
 src/
   app/                     routes: (auth), onboarding, (app) consumer shell, business/, admin/, api/
   components/ui/           design system: Button, Card, BottomSheet, Modal, Tabs, Chip, ProgressBar/XPBar, Toast, Skeleton, Empty/ErrorState…
-  features/                map, businesses, checkins, kins (+ original art), quests, rewards, business, auth, location, moderation
+  features/                map, businesses, checkins, kins (+ original art, care), friends, season, quests, rewards, badges, business, scan, auth, location, moderation
+  i18n/                    the two languages
   lib/game/                pure, unit-tested engines
   lib/                     API client, providers, analytics client, Kin templates, weekly report, code scanning, formatting
   server/                  env, db, auth/session, rbac, rate-limit, http wrapper, adapters, services
@@ -244,9 +262,9 @@ The seed is **idempotent**: it removes previous demo content, including any user
 
 | Suite | Command | What it covers |
 |---|---|---|
-| Unit (72) | `npm test` | The weekly report and reward costs, map clutter and coverage, demo dates, XP calculation, level curve, Kin levels/evolution/abilities and caps, quest progress and period keys, reward eligibility, check-in validation and anti-cheat, streaks, badges, opening hours |
-| Integration (19) | `npm run test:integration` | Real services against a dedicated `libo_test` database: the check-in loop and ledger consistency, rejection, cooldown and daily cap, impossible travel, in-store codes, idempotent retries, concurrent submissions, quest claiming, Max Kin → reward → redemption → reset → repeat, staff RBAC, code expiry and invalidation, inventory, signup/verify/login/reset, business registration → verification → Kin → reward, setting a place up in one go, the owner's week |
-| Prototype (5) | `npm run test:prototype` | The Android demo loop from the map to Kin reset, an owner setting up their own café and its first customer, a camera reading a code from another phone, the weekly report, every screen opening without errors, and no request ever leaving the phone. |
+| Unit (85) | `npm test` | Both languages being complete, caring for a Kin, the weekly report and reward costs, map clutter and coverage, demo dates, XP calculation, level curve, Kin levels/evolution/abilities and caps, quest progress and period keys, reward eligibility, check-in validation and anti-cheat, streaks, badges, opening hours |
+| Integration (28) | `npm run test:integration` | Real services against a dedicated `libo_test` database: the check-in loop and ledger consistency, rejection, cooldown and daily cap, impossible travel, in-store codes, idempotent retries, concurrent submissions, quest claiming, Max Kin → reward → redemption → reset → repeat, staff RBAC, code expiry and invalidation, inventory, signup/verify/login/reset, business registration → verification → Kin → reward, setting a place up in one go, the owner's week, friends and what they may see, going together (also at the very same moment), snacks, and a whole season |
+| Prototype (10) | `npm run test:prototype` | The Android demo loop from the map to Kin reset, an owner setting up their own café and its first customer, a camera reading a code from another phone, the weekly report, care, friends, the season's Kin, every screen opening without errors in both languages, and no request ever leaving the phone. |
 | E2E (4) | `npm run test:e2e` | Registration → onboarding, also on a slow connection; new explorer Discover → Check-in → XP → Kin; Max Kin → Reward → staff redemption (with reuse rejected) → Kin reset. Re-seeds first. |
 
 Create the test database first with `createdb libo_test` (or set `TEST_DATABASE_URL`). The integration setup refuses to run against a database whose URL doesn't contain `test`. For E2E with a preinstalled Chromium, set `PW_CHROMIUM_PATH`.
@@ -283,6 +301,8 @@ npm run build
 npm start
 ```
 
+The seed includes the Amihan season; in production, create the `Season` row and its quests yourself.
+
 Don't run the demo seed in production. Session cookies are `Secure` in production; serve over HTTPS.
 
 ---
@@ -299,8 +319,9 @@ Tokens live in `src/app/globals.css` (`@theme`): LIBO Orange `#FF7A24`, Coral `#
 
 ## Roadmap
 
-- **Phase 7, Social:** follow UI, activity feed, friend leaderboards, likes and comments, shared and group check-ins (which activate the `group_bonus` ability)
-- **Phase 8, Advanced:** campaign tooling (XP multipliers, limited Kin drops), seasonal collections, passport completion rewards, chains and multi-location tools
+- **Next for play:** inviting friends by link, an admin screen for seasons, passport completion rewards
+- **Advanced:** campaign tooling (XP multipliers, limited Kin drops), chains and multi-location tools
+- **Before a public launch:** write Terms and a Privacy Policy and link them from sign-up, choose the web address that posters open, and have a native speaker read the Filipino
 - Push notifications, video/360° media, S3 storage, PostHog, Apple sign-in
 - Native shells (Expo) reusing `src/lib/game` and the `/api` contract
 - Business subscriptions and promoted discovery. The consumer experience stays free and never pay-to-win.

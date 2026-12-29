@@ -44,7 +44,7 @@ test("an owner puts their own café on the map, and the first customer checks in
   await page.getByRole("button", { name: /simulate being here/ }).click();
   await page.getByRole("button", { name: "Check in here" }).click();
   await expect(page.getByRole("heading", { name: "Checked in!" })).toBeVisible();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("heading", { name: "Tasa" })).toBeVisible();
 
   // And the owner sees it.
@@ -58,7 +58,7 @@ test("an owner puts their own café on the map, and the first customer checks in
 
 test("staff scan a code from another phone, and it only works once", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "business" }).click();
+  await page.getByRole("button", { name: "a café owner" }).click();
   await expect(page).toHaveURL(/\/business$/);
   await page.goto("/business/redeem");
   // The camera was allowed before, so it opens by itself and reads the code in front of it.
@@ -71,7 +71,7 @@ test("staff scan a code from another phone, and it only works once", async ({ pa
 
 test("the weekly report has last week's story to tell", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "business" }).click();
+  await page.getByRole("button", { name: "a café owner" }).click();
   await page.getByRole("link", { name: "Your week" }).first().click();
   await page.getByRole("button", { name: "Earlier week" }).click();
   await expect(page.getByText("Last week", { exact: true })).toBeVisible();

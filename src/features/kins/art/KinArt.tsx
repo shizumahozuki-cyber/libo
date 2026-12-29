@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Askal, Bigbrew, Butiki, Maya } from "./species-a";
 import { Butanding, Pawikan, Pilandok, Sarimanok } from "./species-b";
+import { Simoy } from "./simoy";
 
 /**
  * Renders original LIBO Kin artwork by `artworkKey` ("<art>-<stage>", e.g. "bigbrew-2").
@@ -16,6 +17,7 @@ const REGISTRY: Record<string, (stage: number) => React.ReactNode> = {
   butanding: (s) => <Butanding stage={s} />,
   sarimanok: (s) => <Sarimanok stage={s} />,
   pilandok: (s) => <Pilandok stage={s} />,
+  simoy: (s) => <Simoy stage={s} />,
 };
 
 export function parseArtworkKey(key: string) {

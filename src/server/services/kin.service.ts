@@ -1,8 +1,9 @@
 import "server-only";
-import { kinLevelProgress, RARITY_ORDER } from "@/lib/game";
+import { kinLevelProgress, localDateKey, RARITY_ORDER } from "@/lib/game";
 import type { KinSpeciesDTO, UserKinProgressDTO } from "@/types/dto";
 import { db } from "../db";
 import { AppError, Errors } from "../errors";
+import { getPantry, toCareDTO } from "./care.service";
 import { getGameConfig } from "./config.service";
 import { toRewardDTO, toSpeciesDTO } from "./business.service";
 
@@ -61,6 +62,8 @@ export async function getUserKinDetail(userId: string, userKinId: string) {
     evolutionRecord: uk.cycles.map((c) => ({ cycle: c.cycle, completedAt: c.completedAt.toISOString(), visits: c.visits })),
     visits: uk.checkIns.map((c) => ({ id: c.id, at: c.createdAt.toISOString(), kinXp: c.kinXpEarned, business: c.business })),
     rewards: uk.species.rewards.map(toRewardDTO),
+    care: toCareDTO(uk, uk.species, localDateKey(new Date(), cfg.streak.timezone), new Date()),
+    snacks: await getPantry(userId),
   };
 }
 

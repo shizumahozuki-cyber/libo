@@ -1,6 +1,7 @@
 import { Suspense, lazy, useMemo } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { Providers } from "@/lib/providers";
+import type { Dict, Lang } from "@/i18n";
 import { AppChrome } from "@/components/AppChrome";
 import { BusinessShell } from "@/features/business/BusinessShell";
 import { PlaceScreen } from "@/features/businesses/PlaceScreen";
@@ -22,6 +23,8 @@ import LeaderboardPage from "@/app/(app)/leaderboard/page";
 import NotificationsPage from "@/app/(app)/notifications/page";
 import SettingsPage from "@/app/(app)/settings/page";
 import { ScanScreen } from "@/features/scan/ScanScreen";
+import { SeasonScreen } from "@/features/season/SeasonScreen";
+import { FriendsScreen } from "@/features/friends/FriendsScreen";
 import { ForBusiness } from "@/features/business/ForBusiness";
 import { currentExplorer, getWorld, save } from "./mock/state";
 import { PrototypeBadge } from "./PrototypeBadge";
@@ -160,9 +163,9 @@ function PlaceRoute() {
   return <PlaceScreen key={slug} slug={slug} />;
 }
 
-export function App() {
+export function App({ lang, dict }: { lang: Lang; dict: Dict | null }) {
   return (
-    <Providers>
+    <Providers lang={lang} dict={dict}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route element={<AuthLayout />}>
@@ -186,6 +189,8 @@ export function App() {
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/scan" element={<ScanScreen />} />
+          <Route path="/friends" element={<FriendsScreen />} />
+          <Route path="/season" element={<SeasonScreen />} />
         </Route>
         <Route path="/business" element={<BusinessLayout />}>
           <Route index element={<Business.Dashboard />} />
