@@ -34,7 +34,7 @@ test("check in → Kin evolves → reward → staff confirm it → Kin starts ag
   await expect(page.getByRole("heading", { name: "Checked in!" })).toBeVisible();
   await expect(page.getByText("A snack for your Kins: pandesal")).toBeVisible();
   await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByText("Fully grown!")).toBeVisible();
+  await expect(page.getByText("Fully grown!", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("heading", { name: "Your Kin evolved!" })).toBeVisible();
   await page.getByRole("button", { name: "Next" }).click();

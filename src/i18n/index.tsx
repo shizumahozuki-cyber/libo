@@ -1,5 +1,5 @@
 "use client";
-import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { LANG_COOKIE, asLang, localeOf, sayer, translator, type Dict, type Lang, type T } from "./translate";
 
 export { msg, type Dict, type Lang, type T } from "./translate";
@@ -19,19 +19,25 @@ export function rememberedLang(): Lang {
   }
 }
 
+function remember(l: Lang) {
+  document.cookie = `${LANG_COOKIE}=${l}; path=/; max-age=31536000; samesite=lax`;
+  try {
+    localStorage.setItem(LANG_COOKIE, l);
+  } catch {}
+}
+
 /** The server passes the language and its words, so the first paint is already right. English phones never download the rest. */
 export function LangProvider({ lang: first = "en", dict: firstDict = null, children }: { lang?: Lang; dict?: Dict | null; children: React.ReactNode }) {
   const [{ lang, dict }, set] = useState<{ lang: Lang; dict: Dict | null }>({ lang: first, dict: firstDict });
   useEffect(() => {
     document.documentElement.lang = lang === "fil" ? "fil" : "en-PH";
   }, [lang]);
+  const wanted = useRef(first);
   const setLang = useCallback(async (l: Lang) => {
+    wanted.current = l;
+    remember(l); // before loading the words, so it survives someone leaving the page right away
     const words = l === "fil" ? await loadFilipino() : null;
-    document.cookie = `${LANG_COOKIE}=${l}; path=/; max-age=31536000; samesite=lax`;
-    try {
-      localStorage.setItem(LANG_COOKIE, l);
-    } catch {}
-    set({ lang: l, dict: words });
+    if (wanted.current === l) set({ lang: l, dict: words }); // the last tap wins, however slow the words are
   }, []);
   const value = useMemo<Value>(() => ({ lang, setLang, t: translator(dict), say: sayer(dict) }), [lang, dict, setLang]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

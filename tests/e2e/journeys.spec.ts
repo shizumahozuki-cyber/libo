@@ -83,7 +83,7 @@ test.describe("core loop", () => {
     await page.getByRole("button", { name: "Check in here" }).click();
     await expect(page.getByRole("heading", { name: "Checked in!" })).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Next", exact: true }).click();
-    await expect(page.getByText("Fully grown!")).toBeVisible();
+    await expect(page.getByText("Fully grown!", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Your Kin evolved!" })).toBeVisible({ timeout: 5000 });
     await page.getByRole("button", { name: "Next", exact: true }).click();

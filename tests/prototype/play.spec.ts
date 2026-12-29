@@ -95,3 +95,22 @@ test("the language stays the way it was set", async ({ page }) => {
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Language" })).toBeVisible();
 });
+
+test("a language chosen on a slow phone sticks, whatever is tapped next", async ({ page }) => {
+  await asJade(page);
+  await page.goto("/settings");
+  await page.route(/\/assets\/fil-/, async (r) => {
+    await new Promise((ok) => setTimeout(ok, 1500));
+    await r.continue().catch(() => {}); // the page may be gone by then
+  });
+  // Changed their mind before the words had arrived.
+  await page.getByRole("button", { name: "Filipino" }).click();
+  await page.getByRole("button", { name: "English" }).click();
+  await page.waitForTimeout(2500);
+  await expect(page.getByRole("heading", { level: 2, name: "Language" })).toBeVisible();
+  // Left the page before the words had arrived.
+  await page.reload();
+  await page.getByRole("button", { name: "Filipino" }).click();
+  await page.goto("/explore");
+  await expect(page.getByRole("heading", { level: 2, name: "Malapit sa iyo" })).toBeVisible();
+});
